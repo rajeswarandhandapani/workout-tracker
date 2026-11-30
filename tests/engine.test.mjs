@@ -14,6 +14,10 @@ const gym = (id, sets) => ({ sets: { [id]: sets } });
 
 test('the plan has twelve sets of six exercises', () => {
   assert.equal(EXERCISES.length, 6);
+  assert.deepEqual(
+    EXERCISES.map(e => e.id),
+    ['chest-press', 'leg-press', 'lat-pulldown', 'leg-curl', 'seated-row', 'plank'],
+  );
   assert.equal(TOTAL_SETS, 12);
   assert.equal(target(LEG), '2 × 10–12');
   assert.equal(target(EXERCISES.find(e => e.id === 'leg-curl')), '2 × 12');

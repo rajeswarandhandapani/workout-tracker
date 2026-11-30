@@ -58,6 +58,10 @@ async function noOverflow(page, label) {
   await page.getByRole('heading', { name: 'Today, Nov 11' }).waitFor();
   assert.ok(await page.getByText('Week 1 of 12').isVisible());
   assert.equal(await page.locator('.exercise').count(), 6);
+  assert.deepEqual(
+    await page.locator('.exercise').evaluateAll(els => els.map(e => e.getAttribute('data-exercise'))),
+    ['chest-press', 'leg-press', 'lat-pulldown', 'leg-curl', 'seated-row', 'plank'],
+  );
   await waitText(testId(page, 'set-count'), '0 of 12 sets');
   assert.ok(await page.getByRole('button', { name: 'Next day' }).isDisabled(), 'future days cannot be logged');
   await noOverflow(page, 'Today');
