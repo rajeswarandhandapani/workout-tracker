@@ -6,6 +6,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
   viewChild,
@@ -362,6 +363,8 @@ export class ExerciseCardComponent {
 
   readonly day = input.required<WorkoutDay>();
   readonly slot = input.required<MoveDef>();
+  readonly slotSwapped = output<string>();
+  readonly slotRemoved = output<void>();
 
   private readonly cardRef = viewChild<ElementRef<HTMLElement>>('cardRef');
 
@@ -723,6 +726,7 @@ export class ExerciseCardComponent {
         }
         delete gym.swaps?.[slot.id];
       });
+      this.slotSwapped.emit(move.id);
 
       this.toast.show(`${move.name} set for every workout.`, {
         label: 'Undo',
@@ -733,6 +737,7 @@ export class ExerciseCardComponent {
             if (prevGym) copy.gym = prevGym;
             else delete copy.gym;
           });
+          this.slotSwapped.emit(slot.id);
         },
       });
       return;
@@ -782,6 +787,7 @@ export class ExerciseCardComponent {
         gym.skip = [...(gym.skip || []), slot.id];
       }
     });
+    this.slotRemoved.emit();
 
     this.toast.show(
       scope === 'always' ? `${ex.name} removed from your routine.` : `${ex.name} removed for this day.`,

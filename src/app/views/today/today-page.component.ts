@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -42,14 +43,22 @@ import {
 import { dayLetter, longDate, mondayOf } from '../../kit/dates';
 import { WorkoutStateService } from '../../services/workout-state.service';
 import { CardioCardComponent } from './cardio-card.component';
-import { ExerciseCardComponent } from './exercise-card.component';
+import { ExerciseModalComponent } from './exercise-modal.component';
+import { ExerciseTileComponent } from './exercise-tile.component';
 import { RoutineCardComponent } from './routine-card.component';
 
 @Component({
   selector: 'wt-today-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DayCellComponent, RoutineCardComponent, ExerciseCardComponent, CardioCardComponent],
+  imports: [
+    NgTemplateOutlet,
+    DayCellComponent,
+    RoutineCardComponent,
+    ExerciseTileComponent,
+    ExerciseModalComponent,
+    CardioCardComponent,
+  ],
   template: `
     @if (!state.settings().startDate) {
       <h1 class="text-2xl font-bold tracking-tight">Start your 12 weeks</h1>
@@ -188,268 +197,152 @@ import { RoutineCardComponent } from './routine-card.component';
           <wt-cardio-card [day]="day()" [plan]="plan()" />
         }
         @if (showGym()) {
-          <ng-container>
-            <section class="card bg-base-100 border border-base-300 shadow-xs">
-              <div class="card-body p-4 gap-3">
-                <div class="flex flex-col gap-1.5">
-                  <div class="flex items-center justify-between gap-2">
-                    <h2 class="text-base font-bold m-0">Gym workout</h2>
-                    <span class="text-sm opacity-75 tabular-nums" data-testid="set-count">
-                      {{ gymDoneSets() }} of {{ gymTotalSets() }} sets
-                    </span>
-                  </div>
-                  <progress
-                    class="progress progress-success w-full"
-                    aria-label="Gym workout sets completed"
-                    [value]="gymDoneSets()"
-                    [max]="gymTotalSets() || 1"
-                  ></progress>
-                </div>
-
-                @if (slots().length === 0) {
-                  <p class="text-sm opacity-75 m-0">No exercises for this day. Add one below.</p>
-                }
-                @for (slot of slots(); track slot.id) {
-                  <wt-exercise-card [day]="day()" [slot]="slot" />
-                }
-
-                <div class="flex flex-col gap-2">
-                  <div>
-                    <button
-                      type="button"
-                      class="btn btn-outline btn-sm min-h-10"
-                      (click)="addPanelOpen.set(!addPanelOpen())"
-                    >+ Add exercise</button>
-                  </div>
-                  @if (addPanelOpen()) {
-                    <div class="border-t border-base-300 pt-3 flex flex-col gap-2.5 add-panel">
-                      <label class="flex flex-col gap-1">
-                        <span class="text-xs opacity-75">Add to</span>
-                        <select
-                          class="select select-bordered select-sm min-h-11 w-full"
-                          aria-label="Add to"
-                          [value]="addScope()"
-                          (change)="addScope.set($any($event.target).value)"
-                        >
-                          <option value="always">Every workout</option>
-                          <option value="today">Today only</option>
-                        </select>
-                      </label>
-
-                      @if (availableCount() > 0) {
-                        <label class="flex flex-col gap-1">
-                          <span class="text-xs opacity-75">Exercise</span>
-                          <select
-                            class="select select-bordered select-sm min-h-11 w-full"
-                            aria-label="Exercise to add"
-                            [value]="selectedAddId()"
-                            (change)="selectedAddId.set($any($event.target).value)"
-                          >
-                            @if (availPlan().length) {
-                              <optgroup label="From the plan">
-                                @for (m of availPlan(); track m.id) {
-                                  <option [value]="m.id">{{ m.name }}</option>
-                                }
-                              </optgroup>
-                            }
-                            @if (availOptional().length) {
-                              <optgroup label="Optional families">
-                                @for (m of availOptional(); track m.id) {
-                                  <option [value]="m.id">{{ m.name }}</option>
-                                }
-                              </optgroup>
-                            }
-                            @if (availAlternates().length) {
-                              <optgroup label="Alternates">
-                                @for (m of availAlternates(); track m.id) {
-                                  <option [value]="m.id">{{ m.name }}</option>
-                                }
-                              </optgroup>
-                            }
-                            @if (availCustom().length) {
-                              <optgroup label="Your exercises">
-                                @for (m of availCustom(); track m.id) {
-                                  <option [value]="m.id">{{ m.name }}</option>
-                                }
-                              </optgroup>
-                            }
-                          </select>
-                        </label>
-                        <button type="button" class="btn btn-primary min-h-11" (click)="addSelectedMove()">Add</button>
-                      }
-
-                      <h3 class="text-sm font-bold mt-1.5 m-0">Not listed? Create your own</h3>
-                      <label class="flex flex-col gap-1">
-                        <span class="text-xs opacity-75">Name</span>
-                        <input
-                          #newNameInput
-                          type="text"
-                          maxlength="60"
-                          placeholder="For example, cable crunch"
-                          aria-label="New exercise name"
-                          class="input input-bordered input-sm min-h-11 w-full"
-                          [value]="newMoveName()"
-                          (input)="newMoveName.set($any($event.target).value)"
-                        />
-                      </label>
-                      <label class="flex flex-col gap-1">
-                        <span class="text-xs opacity-75">Type</span>
-                        <select
-                          class="select select-bordered select-sm min-h-11 w-full"
-                          aria-label="New exercise type"
-                          [value]="newMoveKind()"
-                          (change)="newMoveKind.set($any($event.target).value)"
-                        >
-                          @for (k of customKinds; track k[0]) {
-                            <option [value]="k[0]">{{ k[1] }}</option>
-                          }
-                        </select>
-                      </label>
-                      <button type="button" class="btn btn-outline min-h-11" (click)="createAndAdd()">Create and add</button>
-                    </div>
-                  }
-                </div>
-
-                <p class="text-xs opacity-75 m-0">
-                  Use weights that leave about 2–3 good reps in reserve. Ask gym staff to check your form on anything new.
-                </p>
-              </div>
-            </section>
-          </ng-container>
+          <ng-container [ngTemplateOutlet]="gymSection" />
         }
       } @else {
         @if (showGym()) {
-          <section class="card bg-base-100 border border-base-300 shadow-xs">
-            <div class="card-body p-4 gap-3">
-              <div class="flex flex-col gap-1.5">
-                <div class="flex items-center justify-between gap-2">
-                  <h2 class="text-base font-bold m-0">Gym workout</h2>
-                  <span class="text-sm opacity-75 tabular-nums" data-testid="set-count">
-                    {{ gymDoneSets() }} of {{ gymTotalSets() }} sets
-                  </span>
-                </div>
-                <progress
-                  class="progress progress-success w-full"
-                  aria-label="Gym workout sets completed"
-                  [value]="gymDoneSets()"
-                  [max]="gymTotalSets() || 1"
-                ></progress>
-              </div>
-
-              @if (slots().length === 0) {
-                <p class="text-sm opacity-75 m-0">No exercises for this day. Add one below.</p>
-              }
-              @for (slot of slots(); track slot.id) {
-                <wt-exercise-card [day]="day()" [slot]="slot" />
-              }
-
-              <div class="flex flex-col gap-2">
-                <div>
-                  <button
-                    type="button"
-                    class="btn btn-outline btn-sm min-h-10"
-                    (click)="addPanelOpen.set(!addPanelOpen())"
-                  >+ Add exercise</button>
-                </div>
-                @if (addPanelOpen()) {
-                  <div class="border-t border-base-300 pt-3 flex flex-col gap-2.5 add-panel">
-                    <label class="flex flex-col gap-1">
-                      <span class="text-xs opacity-75">Add to</span>
-                      <select
-                        class="select select-bordered select-sm min-h-11 w-full"
-                        aria-label="Add to"
-                        [value]="addScope()"
-                        (change)="addScope.set($any($event.target).value)"
-                      >
-                        <option value="always">Every workout</option>
-                        <option value="today">Today only</option>
-                      </select>
-                    </label>
-
-                    @if (availableCount() > 0) {
-                      <label class="flex flex-col gap-1">
-                        <span class="text-xs opacity-75">Exercise</span>
-                        <select
-                          class="select select-bordered select-sm min-h-11 w-full"
-                          aria-label="Exercise to add"
-                          [value]="selectedAddId()"
-                          (change)="selectedAddId.set($any($event.target).value)"
-                        >
-                          @if (availPlan().length) {
-                            <optgroup label="From the plan">
-                              @for (m of availPlan(); track m.id) {
-                                <option [value]="m.id">{{ m.name }}</option>
-                              }
-                            </optgroup>
-                          }
-                          @if (availOptional().length) {
-                            <optgroup label="Optional families">
-                              @for (m of availOptional(); track m.id) {
-                                <option [value]="m.id">{{ m.name }}</option>
-                              }
-                            </optgroup>
-                          }
-                          @if (availAlternates().length) {
-                            <optgroup label="Alternates">
-                              @for (m of availAlternates(); track m.id) {
-                                <option [value]="m.id">{{ m.name }}</option>
-                              }
-                            </optgroup>
-                          }
-                          @if (availCustom().length) {
-                            <optgroup label="Your exercises">
-                              @for (m of availCustom(); track m.id) {
-                                <option [value]="m.id">{{ m.name }}</option>
-                              }
-                            </optgroup>
-                          }
-                        </select>
-                      </label>
-                      <button type="button" class="btn btn-primary min-h-11" (click)="addSelectedMove()">Add</button>
-                    }
-
-                    <h3 class="text-sm font-bold mt-1.5 m-0">Not listed? Create your own</h3>
-                    <label class="flex flex-col gap-1">
-                      <span class="text-xs opacity-75">Name</span>
-                      <input
-                        #newNameInput
-                        type="text"
-                        maxlength="60"
-                        placeholder="For example, cable crunch"
-                        aria-label="New exercise name"
-                        class="input input-bordered input-sm min-h-11 w-full"
-                        [value]="newMoveName()"
-                        (input)="newMoveName.set($any($event.target).value)"
-                      />
-                    </label>
-                    <label class="flex flex-col gap-1">
-                      <span class="text-xs opacity-75">Type</span>
-                      <select
-                        class="select select-bordered select-sm min-h-11 w-full"
-                        aria-label="New exercise type"
-                        [value]="newMoveKind()"
-                        (change)="newMoveKind.set($any($event.target).value)"
-                      >
-                        @for (k of customKinds; track k[0]) {
-                          <option [value]="k[0]">{{ k[1] }}</option>
-                        }
-                      </select>
-                    </label>
-                    <button type="button" class="btn btn-outline min-h-11" (click)="createAndAdd()">Create and add</button>
-                  </div>
-                }
-              </div>
-
-              <p class="text-xs opacity-75 m-0">
-                Use weights that leave about 2–3 good reps in reserve. Ask gym staff to check your form on anything new.
-              </p>
-            </div>
-          </section>
+          <ng-container [ngTemplateOutlet]="gymSection" />
         }
         @if (showCardio()) {
           <wt-cardio-card [day]="day()" [plan]="plan()" />
         }
       }
+
+      <ng-template #gymSection>
+        <section class="card bg-base-100 border border-base-300 shadow-xs">
+          <div class="card-body p-4 gap-3">
+            <div class="flex flex-col gap-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="text-base font-bold m-0">Gym workout</h2>
+                <span class="text-sm opacity-75 tabular-nums" data-testid="set-count">
+                  {{ gymDoneSets() }} of {{ gymTotalSets() }} sets
+                </span>
+              </div>
+              <progress
+                class="progress progress-success w-full"
+                aria-label="Gym workout sets completed"
+                [value]="gymDoneSets()"
+                [max]="gymTotalSets() || 1"
+              ></progress>
+            </div>
+
+            @if (slots().length === 0) {
+              <p class="text-sm opacity-75 m-0">No exercises for this day. Add one below.</p>
+            } @else {
+              <div class="exercise-grid">
+                @for (slot of slots(); track slot.id) {
+                  <wt-exercise-tile
+                    [day]="day()"
+                    [slot]="slot"
+                    (open)="openExercise(slot.id)"
+                  />
+                }
+              </div>
+            }
+
+            <div class="flex flex-col gap-2">
+              <div>
+                <button
+                  type="button"
+                  class="btn btn-outline btn-sm min-h-10"
+                  (click)="addPanelOpen.set(!addPanelOpen())"
+                >+ Add exercise</button>
+              </div>
+              @if (addPanelOpen()) {
+                <div class="border-t border-base-300 pt-3 flex flex-col gap-2.5 add-panel">
+                  <label class="flex flex-col gap-1">
+                    <span class="text-xs opacity-75">Add to</span>
+                    <select
+                      class="select select-bordered select-sm min-h-11 w-full"
+                      aria-label="Add to"
+                      [value]="addScope()"
+                      (change)="addScope.set($any($event.target).value)"
+                    >
+                      <option value="always">Every workout</option>
+                      <option value="today">Today only</option>
+                    </select>
+                  </label>
+
+                  @if (availableCount() > 0) {
+                    <label class="flex flex-col gap-1">
+                      <span class="text-xs opacity-75">Exercise</span>
+                      <select
+                        class="select select-bordered select-sm min-h-11 w-full"
+                        aria-label="Exercise to add"
+                        [value]="selectedAddId()"
+                        (change)="selectedAddId.set($any($event.target).value)"
+                      >
+                        @if (availPlan().length) {
+                          <optgroup label="From the plan">
+                            @for (m of availPlan(); track m.id) {
+                              <option [value]="m.id">{{ m.name }}</option>
+                            }
+                          </optgroup>
+                        }
+                        @if (availOptional().length) {
+                          <optgroup label="Optional families">
+                            @for (m of availOptional(); track m.id) {
+                              <option [value]="m.id">{{ m.name }}</option>
+                            }
+                          </optgroup>
+                        }
+                        @if (availAlternates().length) {
+                          <optgroup label="Alternates">
+                            @for (m of availAlternates(); track m.id) {
+                              <option [value]="m.id">{{ m.name }}</option>
+                            }
+                          </optgroup>
+                        }
+                        @if (availCustom().length) {
+                          <optgroup label="Your exercises">
+                            @for (m of availCustom(); track m.id) {
+                              <option [value]="m.id">{{ m.name }}</option>
+                            }
+                          </optgroup>
+                        }
+                      </select>
+                    </label>
+                    <button type="button" class="btn btn-primary min-h-11" (click)="addSelectedMove()">Add</button>
+                  }
+
+                  <h3 class="text-sm font-bold mt-1.5 m-0">Not listed? Create your own</h3>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-xs opacity-75">Name</span>
+                    <input
+                      #newNameInput
+                      type="text"
+                      maxlength="60"
+                      placeholder="For example, cable crunch"
+                      aria-label="New exercise name"
+                      class="input input-bordered input-sm min-h-11 w-full"
+                      [value]="newMoveName()"
+                      (input)="newMoveName.set($any($event.target).value)"
+                    />
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-xs opacity-75">Type</span>
+                    <select
+                      class="select select-bordered select-sm min-h-11 w-full"
+                      aria-label="New exercise type"
+                      [value]="newMoveKind()"
+                      (change)="newMoveKind.set($any($event.target).value)"
+                    >
+                      @for (k of customKinds; track k[0]) {
+                        <option [value]="k[0]">{{ k[1] }}</option>
+                      }
+                    </select>
+                  </label>
+                  <button type="button" class="btn btn-outline min-h-11" (click)="createAndAdd()">Create and add</button>
+                </div>
+              }
+            </div>
+
+            <p class="text-xs opacity-75 m-0">
+              Use weights that leave about 2–3 good reps in reserve. Ask gym staff to check your form on anything new.
+            </p>
+          </div>
+        </section>
+      </ng-template>
 
       @if (postRoutineKey(); as pk) {
         <wt-routine-card [day]="day()" [routineKey]="pk" />
@@ -499,6 +392,20 @@ import { RoutineCardComponent } from './routine-card.component';
       </section>
 
       <p class="text-xs text-warning px-0.5 m-0">{{ safety }}</p>
+
+      @if (openSlot(); as activeSlot) {
+        <wt-exercise-modal
+          [day]="day()"
+          [slot]="activeSlot"
+          [index]="openSlotIndex()"
+          [total]="slots().length"
+          (close)="closeExercise()"
+          (prev)="stepExercise(-1)"
+          (next)="stepExercise(1)"
+          (slotSwapped)="openSlotId.set($event)"
+          (slotRemoved)="closeExercise()"
+        />
+      }
     }
   `,
 })
@@ -514,6 +421,7 @@ export class TodayPageComponent {
   readonly selectedAddId = signal('');
   readonly newMoveName = signal('');
   readonly newMoveKind = signal<CustomKind>('weight');
+  readonly openSlotId = signal<string | null>(null);
 
   readonly checkFirst = CHECK_FIRST;
   readonly safety = SAFETY;
@@ -580,6 +488,17 @@ export class TodayPageComponent {
       .filter((m): m is MoveDef => Boolean(m)),
   );
 
+  readonly openSlotIndex = computed(() => {
+    const id = this.openSlotId();
+    if (!id) return -1;
+    return this.slots().findIndex(s => s.id === id);
+  });
+
+  readonly openSlot = computed<MoveDef | null>(() => {
+    const idx = this.openSlotIndex();
+    return idx >= 0 ? this.slots()[idx] : null;
+  });
+
   readonly gymTotalSets = computed(() => {
     const d = this.day();
     return this.slots().reduce((n, slot) => {
@@ -623,6 +542,11 @@ export class TodayPageComponent {
 
   constructor() {
     effect(() => {
+      this.activeDate();
+      this.openSlotId.set(null);
+    });
+
+    effect(() => {
       const avail = this.availableMoves();
       const ordered = [
         ...avail.filter(m => !m.slot && !m.optionalFamily && !m.custom),
@@ -635,6 +559,22 @@ export class TodayPageComponent {
         this.selectedAddId.set(ordered[0]?.id ?? '');
       }
     });
+  }
+
+  openExercise(slotId: string): void {
+    this.openSlotId.set(slotId);
+  }
+
+  closeExercise(): void {
+    this.openSlotId.set(null);
+  }
+
+  stepExercise(delta: -1 | 1): void {
+    const list = this.slots();
+    const nextIdx = this.openSlotIndex() + delta;
+    if (nextIdx >= 0 && nextIdx < list.length) {
+      this.openSlotId.set(list[nextIdx].id);
+    }
   }
 
   formatShort(iso: string): string {

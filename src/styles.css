@@ -125,6 +125,281 @@
   color: var(--color-success);
 }
 
+/* Gym workout square tile grid */
+.exercise-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (min-width: 520px) {
+  .exercise-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.exercise-tile {
+  aspect-ratio: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 10px;
+  border-radius: 0.75rem;
+  border: 1px solid var(--color-base-300);
+  background: var(--color-base-100);
+  color: var(--color-base-content);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color .15s ease, background-color .15s ease, transform .1s ease, box-shadow .15s ease;
+}
+
+.exercise-tile:hover {
+  border-color: color-mix(in oklab, var(--color-primary) 55%, var(--color-base-300));
+  box-shadow: 0 2px 10px color-mix(in oklab, var(--color-base-content) 8%, transparent);
+}
+
+.exercise-tile:active {
+  transform: scale(0.98);
+}
+
+.exercise-tile:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.exercise-tile.in-progress {
+  border-color: color-mix(in oklab, var(--color-primary) 55%, var(--color-base-300));
+  background: color-mix(in oklab, var(--color-primary) 6%, var(--color-base-100));
+}
+
+.exercise-tile.complete {
+  border-color: color-mix(in oklab, var(--color-success) 55%, var(--color-base-300));
+  background: color-mix(in oklab, var(--color-success) 10%, var(--color-base-100));
+}
+
+.tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+}
+
+.tile-family {
+  font-size: .68rem;
+  font-weight: 600;
+  line-height: 1.2;
+  opacity: .7;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.tile-status {
+  flex: none;
+  font-size: .68rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--color-base-200);
+  color: color-mix(in oklab, var(--color-base-content) 75%, transparent);
+}
+
+.tile-status-active {
+  background: color-mix(in oklab, var(--color-primary) 16%, var(--color-base-100));
+  color: var(--color-primary);
+}
+
+.tile-status-done {
+  background: var(--color-success);
+  color: var(--color-success-content);
+}
+
+.tile-art {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+  background: var(--wt-art-bg);
+  overflow: hidden;
+  padding: 2px;
+}
+
+.tile-art wt-art-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.tile-art svg.art {
+  width: auto;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.tile-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+}
+
+.tile-name {
+  font-size: .82rem;
+  font-weight: 700;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.tile-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  font-size: .7rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.tile-plan {
+  opacity: .75;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.tile-badge {
+  flex: none;
+  font-weight: 700;
+  color: var(--color-primary);
+  white-space: nowrap;
+}
+
+.tile-dots {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+}
+
+.tile-dot {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--color-base-300);
+  transition: background-color .15s ease;
+}
+
+.tile-dot.done {
+  background: var(--color-success);
+}
+
+@media (max-width: 360px) {
+  .exercise-grid {
+    gap: 8px;
+  }
+  .exercise-tile {
+    padding: 8px;
+    gap: 4px;
+  }
+  .tile-name {
+    font-size: .76rem;
+    -webkit-line-clamp: 1;
+  }
+  .tile-family,
+  .tile-status,
+  .tile-meta {
+    font-size: .64rem;
+  }
+}
+
+/* Exercise detail modal — sits above sticky header (20) and below rest timer (35) & toast (40) */
+.exercise-modal {
+  z-index: 25;
+  align-items: flex-end;
+  background-color: rgba(0, 0, 0, 0.45);
+  opacity: 1;
+  transition: none;
+}
+
+@media (min-width: 520px) {
+  .exercise-modal {
+    align-items: center;
+  }
+}
+
+.exercise-modal-box {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 540px);
+  max-width: 540px;
+  max-height: min(90dvh, 780px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--color-base-100);
+  opacity: 1;
+  translate: 0;
+  scale: 1;
+  transition: none;
+  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.24);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+@media (min-width: 520px) {
+  .exercise-modal-box {
+    border-radius: var(--radius-box, 1rem);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
+  }
+}
+
+.exercise-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px 10px 16px;
+  border-bottom: 1px solid var(--color-base-300);
+  background: var(--color-base-100);
+  flex: none;
+}
+
+.exercise-modal-body {
+  overflow-y: auto;
+  padding: 14px 16px 20px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.exercise-modal-body.has-timer {
+  padding-bottom: calc(92px + env(safe-area-inset-bottom));
+}
+
+.exercise-modal .exercise {
+  border-top: 0;
+  padding-top: 0;
+}
+
 .tick {
   width: 48px;
   height: 44px;
