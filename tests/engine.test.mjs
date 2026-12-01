@@ -54,6 +54,8 @@ test('alternates keep the family and valid targets of the exercise they replace'
 test('sameFamily allows swapping between any two exercises in a family', () => {
   assert.equal(sameFamily('leg-press', 'goblet-squat'), true);
   assert.equal(sameFamily('leg-press', 'leg-extension'), true);
+  assert.equal(sameFamily('back-extension', 'glute-bridge'), true);
+  assert.equal(sameFamily('leg-press-calf', 'calf-raise'), true);
   assert.equal(sameFamily('goblet-squat', 'smith-squat'), true);
   assert.equal(sameFamily('leg-press', 'leg-press'), false);
   assert.equal(sameFamily('leg-press', 'db-row'), false);
@@ -280,7 +282,7 @@ test('custom exercises get targets from their type', () => {
   assert.equal(lookupMove(custom, 'custom-b').unit, 'sec');
   assert.equal(lookupMove(custom, 'custom-c').weighted, true);
   assert.equal(target(customMove(custom[0])), '2 × 10–12');
-  assert.equal(lookupMove(custom, 'leg-press').name, 'Leg press');
+  assert.equal(lookupMove(custom, 'leg-press').name, 'Leg press machine');
   assert.equal(lookupMove(custom, 'custom-z'), undefined);
 });
 

@@ -69,11 +69,11 @@ async function noOverflow(page, label) {
   // Drawings, muscle diagrams, and animation controls.
   assert.equal(await page.locator('.exercise .art-thumb').count(), 6);
   assert.equal(await page.locator('.exercise .muscle-map').count(), 6);
-  const legArt = exercise(page, 'leg-press').getByRole('img', { name: 'Leg press: animated demonstration' });
+  const legArt = exercise(page, 'leg-press').getByRole('img', { name: 'Leg press machine: animated demonstration' });
   const artLabel = legArt.locator('.art-label');
   const artShape = () => exercise(page, 'leg-press').locator('.art-anim').evaluate(e => e.innerHTML);
   assert.equal(await legArt.isVisible(), false);
-  await page.getByRole('button', { name: 'Show how to do Leg press' }).click();
+  await page.getByRole('button', { name: 'Show how to do Leg press machine' }).click();
   await legArt.waitFor({ state: 'visible' });
   await noOverflow(page, 'Today with a drawing open');
   const firstFrame = await artShape();
@@ -84,16 +84,16 @@ async function noOverflow(page, label) {
   await waitText(artLabel, 'Pause');
   await page.clock.runFor(500);
   await waitText(artLabel, 'Lower with control');
-  await page.getByRole('button', { name: 'Pause Leg press demonstration' }).click();
-  await page.getByRole('button', { name: 'Play Leg press demonstration' }).waitFor();
+  await page.getByRole('button', { name: 'Pause Leg press machine demonstration' }).click();
+  await page.getByRole('button', { name: 'Play Leg press machine demonstration' }).waitFor();
   const paused = await artShape();
   await page.clock.runFor(500);
   assert.equal(await artShape(), paused, 'pause holds the drawing still');
-  await page.getByRole('button', { name: 'Play Leg press demonstration' }).click();
-  await page.getByRole('button', { name: 'Pause Leg press demonstration' }).waitFor();
+  await page.getByRole('button', { name: 'Play Leg press machine demonstration' }).click();
+  await page.getByRole('button', { name: 'Pause Leg press machine demonstration' }).waitFor();
   await page.clock.runFor(300);
   assert.notEqual(await artShape(), paused, 'play carries on');
-  await page.getByRole('button', { name: 'Show how to do Leg press' }).click();
+  await page.getByRole('button', { name: 'Show how to do Leg press machine' }).click();
   await legArt.waitFor({ state: 'hidden' });
   const closed = await artShape();
   await page.clock.runFor(500);
@@ -103,8 +103,8 @@ async function noOverflow(page, label) {
   await exercise(page, 'plank').getByRole('button', { name: 'Show how to do Plank' }).click();
 
   // External video and animated GIF links are present without making background requests.
-  const legVideo = exercise(page, 'leg-press').getByRole('link', { name: 'Watch Leg press video' }).first();
-  const legGif = exercise(page, 'leg-press').getByRole('link', { name: 'View Leg press animated GIF' }).first();
+  const legVideo = exercise(page, 'leg-press').getByRole('link', { name: 'Watch Leg press machine video' }).first();
+  const legGif = exercise(page, 'leg-press').getByRole('link', { name: 'View Leg press machine animated GIF' }).first();
   assert.equal(await legVideo.getAttribute('target'), '_blank');
   assert.equal(await legVideo.getAttribute('rel'), 'noopener noreferrer');
   assert.match(await legVideo.getAttribute('href'), /^https:\/\/www\.youtube\.com\/results\?/);
@@ -128,7 +128,7 @@ async function noOverflow(page, label) {
   await waitText(testId(page, 'set-count'), '1 of 12 sets');
   await waitText(testId(page, 'week-gym'), '1 of 3 visits');
   await page.locator('#rest').waitFor();
-  await waitText(page.locator('#rest-label'), 'Rest · Leg press');
+  await waitText(page.locator('#rest-label'), 'Rest · Leg press machine');
   await waitText(page.locator('#rest-time'), '1:30');
   await page.getByRole('button', { name: '15 seconds less' }).click();
   await waitText(page.locator('#rest-time'), '1:15');
@@ -162,10 +162,10 @@ async function noOverflow(page, label) {
   await waitText(testId(page, 'set-count'), '3 of 12 sets');
 
   // Machine taken: swap to an alternate, which starts with an empty weight.
-  await exercise(page, 'seated-row').getByRole('button', { name: 'Swap Seated row' }).click();
+  await exercise(page, 'seated-row').getByRole('button', { name: 'Swap Seated row machine' }).click();
   await exercise(page, 'seated-row').getByRole('button', { name: /Single-arm dumbbell row/ }).click();
   await waitText(exercise(page, 'seated-row').locator('h3'), 'Single-arm dumbbell row');
-  assert.ok(await exercise(page, 'seated-row').getByText('Instead of Seated row').isVisible());
+  assert.ok(await exercise(page, 'seated-row').getByText('Instead of Seated row machine').isVisible());
   assert.equal(await weight(page, 'seated-row', 0).inputValue(), '');
   await weight(page, 'seated-row', 0).fill('30');
   await tick(page, 'seated-row', 0).click();
@@ -174,18 +174,18 @@ async function noOverflow(page, label) {
 
   // Can't swap away with sets already ticked, so those numbers stay with the right movement.
   await exercise(page, 'seated-row').getByRole('button', { name: 'Swap Single-arm dumbbell row' }).click();
-  await exercise(page, 'seated-row').getByRole('button', { name: /Seated row \(planned\)/ }).click();
+  await exercise(page, 'seated-row').getByRole('button', { name: /Seated row machine \(planned\)/ }).click();
   await page.locator('#toast', { hasText: 'Untick the sets' }).waitFor();
   await waitText(exercise(page, 'seated-row').locator('h3'), 'Single-arm dumbbell row');
 
   // A swap with nothing ticked goes back to the planned machine.
-  await exercise(page, 'lat-pulldown').getByRole('button', { name: 'Swap Lat pulldown' }).click();
+  await exercise(page, 'lat-pulldown').getByRole('button', { name: 'Swap Lat pulldown machine' }).click();
   await exercise(page, 'lat-pulldown').getByRole('button', { name: /Band pulldown/ }).click();
   await waitText(exercise(page, 'lat-pulldown').locator('h3'), 'Band pulldown');
   assert.equal(await exercise(page, 'lat-pulldown').locator('.set:not(.head)').first().locator('input').count(), 1, 'a band has no weight box');
   await exercise(page, 'lat-pulldown').getByRole('button', { name: 'Swap Band pulldown' }).click();
-  await exercise(page, 'lat-pulldown').getByRole('button', { name: /Lat pulldown \(planned\)/ }).click();
-  await waitText(exercise(page, 'lat-pulldown').locator('h3'), 'Lat pulldown');
+  await exercise(page, 'lat-pulldown').getByRole('button', { name: /Lat pulldown machine \(planned\)/ }).click();
+  await waitText(exercise(page, 'lat-pulldown').locator('h3'), 'Lat pulldown machine');
 
   // Swapping with "Every workout" updates the default slot and supports Undo.
   await exercise(page, 'chest-press').getByRole('button', { name: 'Swap Chest press machine' }).click();
@@ -310,7 +310,7 @@ async function noOverflow(page, label) {
   await exercise(page, 'chest-press').getByRole('button', { name: /^Remove last set/ }).click();
   await page.waitForFunction(() => document.querySelectorAll('[data-exercise="chest-press"] .set:not(.head)').length === 2);
   await waitText(testId(page, 'set-count'), '0 of 12 sets');
-  await waitText(exercise(page, 'seated-row').locator('h3'), 'Seated row');
+  await waitText(exercise(page, 'seated-row').locator('h3'), 'Seated row machine');
   assert.equal(await weight(page, 'seated-row', 0).inputValue(), '', 'dumbbell weights do not pre-fill the machine');
   await page.screenshot({ path: path.join(OUT, 'today.png'), fullPage: true });
 
@@ -330,14 +330,14 @@ async function noOverflow(page, label) {
   await prevDay(page);
   await page.getByRole('heading', { name: 'Monday, November 9' }).waitFor();
   assert.equal(await tick(page, 'plank', 0).getAttribute('aria-pressed'), 'true');
-  await exercise(page, 'leg-press').getByRole('button', { name: 'Remove Leg press' }).click();
+  await exercise(page, 'leg-press').getByRole('button', { name: 'Remove Leg press machine' }).click();
   await page.locator('#toast', { hasText: 'Untick this exercise' }).waitFor();
   assert.equal(await exercise(page, 'leg-press').getByRole('button', { name: 'Every workout' }).isVisible(), false);
   await page.getByRole('button', { name: 'Back to today →' }).click();
   await page.getByRole('heading', { name: 'Today, Nov 11' }).waitFor();
 
   // Remove from every workout, then add it back for today only.
-  await exercise(page, 'lat-pulldown').getByRole('button', { name: 'Remove Lat pulldown' }).click();
+  await exercise(page, 'lat-pulldown').getByRole('button', { name: 'Remove Lat pulldown machine' }).click();
   await exercise(page, 'lat-pulldown').getByRole('button', { name: 'Every workout' }).click();
   await page.waitForFunction(() => document.querySelectorAll('.exercise').length === 4);
   await waitText(testId(page, 'set-count'), '0 of 8 sets');
@@ -353,7 +353,7 @@ async function noOverflow(page, label) {
   await addPanel();
   await page.getByRole('button', { name: 'Create and add' }).click();
   await page.locator('#toast', { hasText: 'Enter a name' }).waitFor();
-  await page.getByRole('textbox', { name: 'New exercise name' }).fill('leg press');
+  await page.getByRole('textbox', { name: 'New exercise name' }).fill('leg press machine');
   await page.getByRole('button', { name: 'Create and add' }).click();
   await page.locator('#toast', { hasText: 'already exists' }).waitFor();
   await page.getByRole('textbox', { name: 'New exercise name' }).fill('Cable crunch');
@@ -404,7 +404,7 @@ async function noOverflow(page, label) {
   await noOverflow(page, 'Progress');
   await page.screenshot({ path: path.join(OUT, 'progress.png'), fullPage: true });
   await page.getByRole('combobox', { name: 'Exercise' }).selectOption('seated-row');
-  await page.getByText('Finish a set of seated row').waitFor();
+  await page.getByText('Finish a set of seated row machine').waitFor();
   await page.getByRole('combobox', { name: 'Exercise' }).selectOption('db-row');
   await page.locator('.dot-gym').first().waitFor();
 
@@ -417,10 +417,11 @@ async function noOverflow(page, label) {
   const planText = await page.locator('main').textContent();
   assert.ok(!/LDL|HDL|triglyceride/i.test(planText), 'lab results stay out of the app');
   assert.ok(!planText.includes('[object'), 'the Plan page shows real content');
-  assert.ok(await page.getByRole('heading', { name: 'Leg press', level: 3 }).isVisible());
+  assert.ok(await page.getByRole('heading', { name: 'Leg press machine', level: 3 }).isVisible());
   assert.ok(await page.getByText('Goblet squat: Hold one dumbbell').isVisible());
   assert.ok(await page.getByText(/Leg extension machine \(Quads only/).isVisible());
   assert.ok(await page.getByRole('heading', { name: 'Shoulder press machine', level: 3 }).isVisible());
+  assert.ok(await page.getByRole('heading', { name: 'Leg press calf raise', level: 3 }).isVisible());
   assert.ok(await page.getByRole('heading', { name: 'Gym cool-down and stretch' }).isVisible());
   assert.ok(await page.getByText('Standing quad stretch: 30 sec each leg').first().isVisible());
 
@@ -506,8 +507,8 @@ async function noOverflow(page, label) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await nav(page, 'Progress');
   await nav(page, 'Today');
-  await page.getByRole('button', { name: 'Show how to do Leg press' }).click();
-  await page.getByRole('img', { name: 'Leg press: start and finish positions' }).waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: 'Show how to do Leg press machine' }).click();
+  await page.getByRole('img', { name: 'Leg press machine: start and finish positions' }).waitFor({ state: 'visible' });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
 
   // Dark mode screenshot & installable manifest verification.
