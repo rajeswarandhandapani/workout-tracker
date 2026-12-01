@@ -53,6 +53,7 @@ test('alternates keep the family and valid targets of the exercise they replace'
 
 test('sameFamily allows swapping between any two exercises in a family', () => {
   assert.equal(sameFamily('leg-press', 'goblet-squat'), true);
+  assert.equal(sameFamily('leg-press', 'leg-extension'), true);
   assert.equal(sameFamily('goblet-squat', 'smith-squat'), true);
   assert.equal(sameFamily('leg-press', 'leg-press'), false);
   assert.equal(sameFamily('leg-press', 'db-row'), false);

@@ -419,6 +419,7 @@ async function noOverflow(page, label) {
   assert.ok(!planText.includes('[object'), 'the Plan page shows real content');
   assert.ok(await page.getByRole('heading', { name: 'Leg press', level: 3 }).isVisible());
   assert.ok(await page.getByText('Goblet squat: Hold one dumbbell').isVisible());
+  assert.ok(await page.getByText(/Leg extension machine \(Quads only/).isVisible());
   assert.ok(await page.getByRole('heading', { name: 'Shoulder press machine', level: 3 }).isVisible());
   assert.ok(await page.getByRole('heading', { name: 'Gym cool-down and stretch' }).isVisible());
   assert.ok(await page.getByText('Standing quad stretch: 30 sec each leg').first().isVisible());

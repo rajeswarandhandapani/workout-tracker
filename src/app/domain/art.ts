@@ -354,6 +354,29 @@ const SCENES: Record<string, SceneDef> = {
       };
     },
   },
+  'leg-extension': {
+    poses: [
+      { hip: [68, 118], lean: -14, hand: [90, 128], foot: [98, 152], toe: 10 },
+      { hip: [68, 118], lean: -14, hand: [90, 128], foot: [135, 118], toe: -70 },
+    ],
+    arrow: [[122, 162], [150, 132]],
+    draw: (p, t) => {
+      const s = stack(4, t);
+      const roller = add(p.an, shinBack(p), -11);
+      const cam: Vec2 = [102, 118];
+      return {
+        back: [
+          floorBar(8, 170),
+          ...s.parts,
+          ...seat(50, 104, 133, 72),
+          backPad(p),
+          cable(s.lid, [17, 30], [34, 32], cam),
+          lever(cam, roller, 6),
+        ],
+        front: [dot(roller, 8, 'art-pad-fill'), dot(cam, 6, 'art-pulley'), grip(add(p.ha, [-4, 0]), add(p.ha, [5, 0]))],
+      };
+    },
+  },
   plank: {
     poses: [{ hip: [96, 140], lean: 79, hand: [166, 158], foot: [30, 155], arm: 1, toe: 80 }],
     hold: true,
@@ -1133,6 +1156,7 @@ const CUES: Record<string, [string, string]> = {
   'lat-pulldown': ['Pull down', 'Return with control'],
   'seated-row': ['Pull back', 'Return with control'],
   'leg-curl': ['Curl down', 'Return with control'],
+  'leg-extension': ['Extend legs', 'Lower with control'],
   'hack-squat': ['Lower with control', 'Drive up'],
   'goblet-squat': ['Squat down with control', 'Stand up'],
   'step-up': ['Step up', 'Step down with control'],

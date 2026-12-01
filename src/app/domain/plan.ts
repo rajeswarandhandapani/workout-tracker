@@ -75,6 +75,7 @@ export const EXERCISES: FamilyDef[] = [
       { id: 'goblet-squat', name: 'Goblet squat', how: 'Hold one dumbbell at your chest and squat to a comfortable depth.' },
       { id: 'step-up', name: 'Dumbbell step-up', how: 'Step onto a low bench or box. Enter one dumbbell, and reps per leg.' },
       { id: 'split-squat', name: 'Dumbbell split squat', how: 'Stand in a split stance and lower your back knee toward the floor. Enter one dumbbell, and reps per leg.' },
+      { id: 'leg-extension', name: 'Leg extension machine', how: 'Adjust the backrest so your knees align with the pivot, and straighten your legs with control.', fallback: 'Quads only (no glutes)' },
     ],
   },
   {
