@@ -6,6 +6,14 @@ import {
 } from '../src/app/domain/logic.ts';
 import { ALL_FAMILIES, EXTRA_FAMILIES, lookupMove, customMove, MAX_SETS, EXERCISES, MOVES, ROUTINES, STEP_IDS, TOTAL_SETS, alternatesOf, gifUrl, moveById, sameFamily, target, videoUrl } from '../src/app/domain/plan.ts';
 import { hasAnimation, hasArt } from '../src/app/domain/art.ts';
+import {
+  SETTINGS_CHUNK_ID,
+  buildWorkoutChunks,
+  dayChunkId,
+  emptyWorkoutSyncLedger,
+  mergeWorkoutChunks,
+  normalizeWorkoutSettings,
+} from '../src/app/domain/sync-merge.ts';
 
 const LEG = EXERCISES.find(e => e.id === 'leg-press');
 const PLANK = EXERCISES.find(e => e.id === 'plank');
@@ -466,4 +474,73 @@ test('every built-in exercise and non-watch routine step has art and every non-p
   assert.deepEqual(noArt, []);
   const noAnim = MOVES.filter(m => m.id !== 'plank' && !hasAnimation(m.id)).map(m => m.id);
   assert.deepEqual(noAnim, []);
+});
+
+test('sync-merge.ts: chunks days monthly and merges multi-device edits, tombstones, settings, and theme', () => {
+  const localLedger = emptyWorkoutSyncLedger();
+  localLedger.days['2026-11-11'] = 500;
+  localLedger.days['2026-11-09'] = 100;
+  localLedger.settingsUpdatedAt = 200;
+
+  const dLocalNewer = { date: '2026-11-11', gym: gym('chest-press', [set(50, 12)]), note: 'Local PR' };
+  const dToDelete = { date: '2026-11-09', rest: true };
+
+  assert.equal(dayChunkId('2026-11-11'), 'days-2026-11');
+  const exported = buildWorkoutChunks({
+    days: [dLocalNewer, dToDelete],
+    settings: normalizeWorkoutSettings({ startDate: '2026-11-02', rest: 90 }),
+    ledger: localLedger,
+    uiPrefs: { theme: 'system' },
+  });
+  assert.deepEqual(exported.map(c => c.chunkId).sort(), ['days-2026-11', 'settings']);
+
+  const merged = mergeWorkoutChunks(
+    {
+      days: [dLocalNewer, dToDelete],
+      settings: normalizeWorkoutSettings({ startDate: '2026-11-02', rest: 90 }),
+      ledger: localLedger,
+      uiPrefs: { theme: 'system' },
+    },
+    [
+      {
+        chunkId: 'days-2026-11',
+        updatedAt: 900,
+        deleted: false,
+        data: {
+          v: 1,
+          kind: 'days',
+          records: {
+            '2026-11-11': { item: { date: '2026-11-11', note: 'Older remote' }, _updatedAt: 100 },
+            '2026-11-09': { _deleted: true, _updatedAt: 600 },
+            '2026-11-12': {
+              item: { date: '2026-11-12', cardio: [{ id: 'c1', type: 'walk', minutes: 30, hr: 120, talk: true }] },
+              _updatedAt: 700,
+            },
+          },
+        },
+      },
+      {
+        chunkId: SETTINGS_CHUNK_ID,
+        updatedAt: 900,
+        deleted: false,
+        data: {
+          v: 1,
+          kind: 'settings',
+          value: normalizeWorkoutSettings({ startDate: '2026-11-02', rest: 75, step: 10 }),
+          uiPrefs: { theme: 'dim' },
+          _updatedAt: 800,
+        },
+      },
+    ],
+  );
+
+  assert.equal(merged.changed, true);
+  assert.deepEqual(merged.localWinsChunks, ['days-2026-11']);
+  assert.equal(merged.days.find(d => d.date === '2026-11-11')?.note, 'Local PR');
+  assert.equal(merged.days.find(d => d.date === '2026-11-09'), undefined);
+  assert.equal(merged.ledger.deletedDays['2026-11-09'], 600);
+  assert.equal(merged.days.find(d => d.date === '2026-11-12')?.cardio?.[0].minutes, 30);
+  assert.equal(merged.settings.rest, 75);
+  assert.equal(merged.settings.step, 10);
+  assert.equal(merged.uiPrefs?.theme, 'dim');
 });

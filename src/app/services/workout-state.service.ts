@@ -96,6 +96,26 @@ export class WorkoutStateService {
     this.lastReminder.set((await this.store.getKv<string>('lastReminder')) || null);
   }
 
+  async reloadFromStore(): Promise<void> {
+    const [list, saved] = await Promise.all([
+      this.store.allDays(),
+      this.store.getKv<Partial<WorkoutSettings>>('settings'),
+    ]);
+    this.days.set(Object.fromEntries(list.map(d => [d.date, d])));
+    this.settings.set(mergeSettings(saved));
+  }
+
+  async clearLocalOnSignOut(): Promise<void> {
+    await this.store.eraseAll();
+    this.days.set({});
+    this.settings.set(defaultSettings());
+    this.lastBackup.set(null);
+    this.lastReminder.set(null);
+    this.addingGymDate.set(null);
+    this.addingCardioDate.set(null);
+    this.date.set(this.today());
+  }
+
   refreshTodayIfChanged(): void {
     const now = localToday();
     const prev = this.today();

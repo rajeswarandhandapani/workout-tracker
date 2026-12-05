@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { AppShellComponent, type KitNavItem } from './kit/app-shell.component';
+import { CloudSyncService } from './kit/cloud-sync.service';
 import { RestTimerComponent } from './components/rest-timer.component';
 import { WorkoutStateService } from './services/workout-state.service';
 
@@ -10,14 +11,22 @@ import { WorkoutStateService } from './services/workout-state.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [AppShellComponent, RouterOutlet, RestTimerComponent],
   template: `
-    <kit-app-shell brand="Workout Tracker" [navItems]="navItems" (click)="onShellClick($event)">
+    <kit-app-shell
+      brand="Workout Tracker"
+      [navItems]="navItems"
+      [requireAuth]="true"
+      (click)="onShellClick($event)"
+    >
       <router-outlet />
     </kit-app-shell>
-    <wt-rest-timer />
+    @if (sync.signedIn()) {
+      <wt-rest-timer />
+    }
   `,
 })
 export class App {
   private readonly state = inject(WorkoutStateService);
+  readonly sync = inject(CloudSyncService);
 
   readonly navItems: KitNavItem[] = [
     { label: 'Today', path: '/', exact: true },

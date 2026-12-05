@@ -7,6 +7,7 @@ const { DIST_ROOT, start } = require('../scripts/serve-dist.cjs');
 
 const PORT = 4183;
 const URL = `http://localhost:${PORT}/`;
+const SYNC_URL = 'https://sync.rajeswarandhandapani.com';
 const OUT = path.join(__dirname, '..', 'test-output');
 const WEDNESDAY = new Date('2026-11-11T09:00:00');
 
@@ -40,6 +41,96 @@ async function noOverflow(page, label) {
   assert.ok(wide <= 0, `${label} overflows sideways by ${wide}px`);
 }
 
+async function setupMockCloudSync(ctx) {
+  const mockChunks = new Map();
+  const putLog = [];
+  let deleteCalls = 0;
+  let serverSeq = 1000;
+
+  await ctx.route(`${SYNC_URL}/**`, async route => {
+    const req = route.request();
+    const url = req.url();
+    const method = req.method();
+
+    if (url.endsWith('/auth/login') && method === 'POST') {
+      const body = req.postDataJSON();
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          token: 'mock-jwt',
+          userId: body.userId,
+          expiresAt: Math.max(Date.now(), WEDNESDAY.getTime()) + 90 * 86400_000,
+        }),
+      });
+    }
+
+    if (url.includes('/sync/workout-tracker/chunks') && method === 'GET') {
+      const parsed = new globalThis.URL(url);
+      const since = Number(parsed.searchParams.get('since') || '0');
+      const rows = [];
+      for (const c of mockChunks.values()) {
+        if (c.updatedAt > since) rows.push(c);
+      }
+      rows.sort((a, b) => a.updatedAt - b.updatedAt);
+      const cursor = rows.length ? rows[rows.length - 1].updatedAt : since;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          appId: 'workout-tracker',
+          serverTime: ++serverSeq,
+          cursor,
+          chunks: rows,
+        }),
+      });
+    }
+
+    if (url.endsWith('/sync/workout-tracker/chunks') && method === 'PUT') {
+      const body = req.postDataJSON();
+      const seq = ++serverSeq;
+      for (const item of body.chunks) {
+        mockChunks.set(item.chunkId, {
+          chunkId: item.chunkId,
+          payload: item.payload,
+          encrypted: Boolean(item.encrypted),
+          updatedAt: seq,
+          deleted: Boolean(item.deleted),
+        });
+      }
+      putLog.push(body.chunks);
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          appId: 'workout-tracker',
+          serverTime: seq,
+          saved: body.chunks.length,
+        }),
+      });
+    }
+
+    if (url.endsWith('/sync/workout-tracker') && method === 'DELETE') {
+      deleteCalls += 1;
+      mockChunks.clear();
+      return route.fulfill({ status: 200, body: '{"appId":"workout-tracker","deleted":true}' });
+    }
+
+    return route.fulfill({ status: 404, body: '{"error":"Not found"}' });
+  });
+
+  return { mockChunks, putLog, getDeleteCalls: () => deleteCalls };
+}
+
+async function signIn(pg, userId = 'alex', password = 'test-pass') {
+  const gate = pg.locator('[data-testid="auth-gate"]');
+  await gate.waitFor();
+  await gate.getByLabel('User ID').fill(userId);
+  await gate.getByLabel('Password').fill(password);
+  await gate.locator('kit-cloud-sync-card button[type="submit"]').click();
+  await gate.waitFor({ state: 'detached', timeout: 10000 });
+}
+
 (async () => {
   assert.ok(fs.existsSync(path.join(DIST_ROOT, 'index.html')), 'dist index.html missing — run npm run build first');
   assert.ok(fs.existsSync(path.join(DIST_ROOT, 'ngsw-worker.js')), 'ngsw-worker.js missing from dist');
@@ -51,16 +142,22 @@ async function noOverflow(page, label) {
     .catch(() => chromium.launch({ channel: 'chrome' }))
     .catch(() => chromium.launch({ channel: 'msedge' }));
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+  const cloud = await setupMockCloudSync(context);
   const page = await context.newPage();
   const errors = [];
   const external = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED|Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  context.on('request', r => { if (!r.url().startsWith(URL) && !r.url().startsWith('blob:') && !r.url().startsWith('data:')) external.push(r.url()); });
+  context.on('request', r => { if (!r.url().startsWith(URL) && !r.url().startsWith(SYNC_URL) && !r.url().startsWith('blob:') && !r.url().startsWith('data:')) external.push(r.url()); });
   await page.clock.install({ time: WEDNESDAY });
 
-  // First run asks for a start date and offers next Monday.
+  // Auth gate hides nav until signed in; signing in reveals the workspace.
   await page.goto(URL);
+  await page.locator('[data-testid="auth-gate"]').waitFor();
+  assert.equal(await page.locator('header nav').count(), 0, 'nav hidden before sign in');
+  await signIn(page);
+
+  // First run asks for a start date and offers next Monday.
   await page.getByRole('heading', { name: 'Start your 12 weeks' }).waitFor();
   assert.equal(await page.locator('input[type=date]').inputValue(), '2026-11-16');
   await page.locator('input[type=date]').fill('2026-11-09');
@@ -506,8 +603,35 @@ async function noOverflow(page, label) {
   await noOverflow(page, 'Data');
   await page.getByRole('combobox', { name: 'Theme' }).selectOption('corporate');
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'corporate');
+  await page.clock.runFor(1500);
+  const uploadedIds = cloud.putLog.flat().map(c => c.chunkId);
+  assert.ok(uploadedIds.includes('settings'), 'settings + theme auto-synced to cloud');
+  assert.ok(uploadedIds.includes('days-2026-11'), 'workout days auto-synced to cloud');
+
+  const countLocalDays = () => page.evaluate(() => new Promise((resolve, reject) => {
+    const req = indexedDB.open('workout-tracker', 1);
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      const c = db.transaction('days', 'readonly').objectStore('days').count();
+      c.onsuccess = () => { db.close(); resolve(c.result); };
+      c.onerror = () => reject(c.error);
+    };
+  }));
+
+  await page.locator('[data-testid="nav-logout-btn"]').click();
+  await page.locator('[data-testid="auth-gate"]').waitFor();
+  assert.equal(await countLocalDays(), 0, 'local workout days wiped on logout');
+  assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), null, 'theme reset on logout');
+  assert.equal(cloud.getDeleteCalls(), 0, 'cloud backup preserved on logout');
+
+  await signIn(page, 'alex', 'test-pass');
+  await page.getByRole('heading', { name: 'Today, Nov 11' }).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'corporate', 'theme restored from cloud');
+  await nav(page, 'Data');
   await page.getByRole('combobox', { name: 'Theme' }).selectOption('system');
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), null);
+  await page.clock.runFor(1200);
 
   assert.equal(await page.getByLabel('Reminder time').inputValue(), '16:00');
   await page.getByRole('checkbox', { name: 'Daily workout reminder' }).check();
@@ -602,7 +726,11 @@ async function noOverflow(page, label) {
   }
 
   // Legacy v1 IndexedDB Migration Test: simulate a user who keyed in data on v1-vanilla and now opens Angular v2.
-  const v1Page = await context.newPage();
+  const v1Ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setupMockCloudSync(v1Ctx);
+  const v1Page = await v1Ctx.newPage();
+  v1Page.on('pageerror', e => errors.push(e.message));
+  v1Page.on('console', m => { if (m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED|Failed to load resource/.test(m.text())) errors.push(m.text()); });
   await v1Page.clock.install({ time: WEDNESDAY });
   await v1Page.goto(URL);
   await v1Page.evaluate(async () => {
@@ -652,6 +780,7 @@ async function noOverflow(page, label) {
   });
 
   await v1Page.reload();
+  await signIn(v1Page, 'alex', 'test-pass');
   await v1Page.getByRole('heading', { name: 'Today, Nov 11' }).waitFor();
   await v1Page.getByText('Week 3 of 12').waitFor({ state: 'visible' });
   assert.equal(await v1Page.locator('.exercise-tile').count(), 3, 'v1 custom routine order preserved');
@@ -675,6 +804,7 @@ async function noOverflow(page, label) {
   assert.equal(await v1Page.getByLabel('Rest between sets').inputValue(), '75');
   assert.equal(await v1Page.getByLabel('Reminder time').inputValue(), '17:30');
   await v1Page.getByText('Cable curl').waitFor({ state: 'visible' });
+  await v1Ctx.close();
 
   assert.deepEqual(errors, [], 'page errors');
   assert.deepEqual(external, [], 'requests to other sites');

@@ -11,6 +11,7 @@ import { routes } from './app.routes';
 import { ThemeService } from './kit/theme.service';
 import { ReminderService } from './services/reminder.service';
 import { WorkoutStateService } from './services/workout-state.service';
+import { WorkoutSyncService } from './services/workout-sync.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -28,8 +29,10 @@ export const appConfig: ApplicationConfig = {
       inject(ThemeService);
       const state = inject(WorkoutStateService);
       const reminder = inject(ReminderService);
+      const sync = inject(WorkoutSyncService);
       await state.init();
       reminder.start();
+      sync.start();
     }),
   ],
 };

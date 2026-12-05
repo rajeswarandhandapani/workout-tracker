@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
+import { CloudSyncCardComponent } from '../../kit/cloud-sync-card.component';
 import { ConfirmDialogService } from '../../kit/confirm-dialog.service';
 import { shortDate } from '../../kit/dates';
 import { downloadFile } from '../../kit/storage-utils';
@@ -29,8 +30,11 @@ const KIND_SHORT: Record<string, string> = { gym: 'Gym', cardio: 'Cardio', rest:
   selector: 'wt-data-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CloudSyncCardComponent],
   template: `
     <h1 class="text-2xl font-bold tracking-tight">Data</h1>
+
+    <kit-cloud-sync-card />
 
     <section class="card bg-base-100 border border-base-300 shadow-xs">
       <div class="card-body p-4 gap-3">
@@ -188,7 +192,7 @@ const KIND_SHORT: Record<string, string> = { gym: 'Gym', cardio: 'Cardio', rest:
       <div class="card-body p-4 gap-3">
         <h2 class="text-base font-bold m-0">Backup</h2>
         <p class="text-sm m-0">
-          {{ loggedCount() }} {{ loggedCount() === 1 ? 'day' : 'days' }} logged on this device. Nothing is sent anywhere, so a backup is the only copy if this phone is lost.
+          {{ loggedCount() }} {{ loggedCount() === 1 ? 'day' : 'days' }} logged on this device. Download a JSON backup anytime for an offline copy.
         </p>
         <p class="text-xs opacity-75 m-0">
           @if (state.lastBackup(); as ts) {
