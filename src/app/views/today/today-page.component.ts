@@ -230,7 +230,7 @@ import { RoutineCardComponent } from './routine-card.component';
             @if (canSwapToHome() || canRestoreGym()) {
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <span class="text-xs opacity-75">
-                  {{ allHomeMode() ? 'Home bodyweight workout' : 'Working out from home?' }}
+                  {{ allHomeMode() ? 'Home workout (manual)' : 'At home? (manual swaps)' }}
                 </span>
                 <div class="flex items-center gap-1.5 flex-wrap">
                   @if (canSwapToHome()) {
@@ -316,7 +316,7 @@ import { RoutineCardComponent } from './routine-card.component';
                         @if (availAlternates().length) {
                           <optgroup label="Alternates">
                             @for (m of availAlternates(); track m.id) {
-                              <option [value]="m.id">{{ m.name }}</option>
+                              <option [value]="m.id">{{ m.name }}{{ m.home ? ' (manual · home)' : '' }}</option>
                             }
                           </optgroup>
                         }

@@ -138,10 +138,7 @@ const SHORT_WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
             <ul class="list-disc pl-5 text-sm space-y-1 mt-1.5 m-0">
               @for (a of fam.alternates; track a.id) {
                 <li>
-                  <span>{{ a.name }}{{ a.fallback ? ' (' + a.fallback + ')' : '' }}: {{ a.how }} </span>
-                  @if (a.home) {
-                    <span class="badge badge-info badge-outline badge-xs mr-1 align-middle">Home</span>
-                  }
+                  <span>{{ a.name }}{{ a.home ? ' (manual · home)' : '' }}{{ a.fallback ? ' (' + a.fallback + ')' : '' }}: {{ a.how }} </span>
                   <a
                     class="link ext-link text-xs"
                     [href]="vUrl(a)"
