@@ -56,7 +56,8 @@ export const EXERCISES: FamilyDef[] = [
       { id: 'smith-bench', name: 'Smith machine bench press', how: 'Set the safety catches at chest height and press the bar smoothly.' },
       { id: 'cable-press', name: 'Cable chest press', how: 'At a cable crossover or functional trainer, stand in a split stance and press forward at chest height.' },
       { id: 'db-floor-press', name: 'Dumbbell floor press', how: 'Lie on the floor with knees bent. Enter the weight of one dumbbell.' },
-      { id: 'incline-pushup', name: 'Incline push-up', how: 'Hands on a bench or bar, with your body in a straight line.', weighted: false },
+      { id: 'push-up', name: 'Push-up', how: 'Hands under your shoulders on the floor (on toes or knees), keep your body in a straight line, lower your chest, and press back up.', weighted: false, home: true },
+      { id: 'incline-pushup', name: 'Incline push-up', how: 'Hands on a sturdy bench, counter, or bar, with your body in a straight line.', weighted: false, home: true },
     ],
   },
   {
@@ -76,6 +77,8 @@ export const EXERCISES: FamilyDef[] = [
       { id: 'step-up', name: 'Dumbbell step-up', how: 'Step onto a low bench or box. Enter one dumbbell, and reps per leg.' },
       { id: 'split-squat', name: 'Dumbbell split squat', how: 'Stand in a split stance and lower your back knee toward the floor. Enter one dumbbell, and reps per leg.' },
       { id: 'leg-extension', name: 'Leg extension machine', how: 'Adjust the backrest so your knees align with the pivot, and straighten your legs with control.', fallback: 'Quads only (no glutes)' },
+      { id: 'bodyweight-squat', name: 'Bodyweight squat', how: 'Feet shoulder-width apart, sit your hips back and down as if into a chair with your chest up, then stand tall.', weighted: false, home: true },
+      { id: 'reverse-lunge', name: 'Bodyweight reverse lunge', how: 'Step one foot back, lower your back knee toward the floor with control, and drive back up. Enter reps per leg.', weighted: false, home: true },
     ],
   },
   {
@@ -92,8 +95,9 @@ export const EXERCISES: FamilyDef[] = [
       { id: 'assisted-pullup', name: 'Assisted pull-up machine', how: 'Often labeled Assisted Chin/Dip. Kneel or stand on the pad and pull your chin to the bar. Log the assistance weight (less weight is harder).', assisted: true },
       { id: 'single-arm-pulldown', name: 'Single-arm cable pulldown', how: 'At a high cable pulley, pull your elbow down to your side. Enter reps per arm.' },
       { id: 'kneeling-pulldown', name: 'Half-kneeling cable pulldown', how: 'Kneel on one knee in front of a high cable pulley and pull the handle to your ribs. Enter reps per arm.' },
-      { id: 'band-pulldown', name: 'Band pulldown', how: 'Anchor a band overhead and pull your elbows to your sides.', weighted: false },
+      { id: 'band-pulldown', name: 'Band pulldown', how: 'Anchor a band overhead or in a doorway and pull your elbows down to your sides.', weighted: false },
       { id: 'straight-arm-pulldown', name: 'Straight-arm cable pulldown', how: 'At a high cable pulley, keep your arms nearly straight and bring the bar to your thighs.', fallback: 'Lats only (no biceps)' },
+      { id: 'floor-lat-pulldown', name: 'Floor lat pulldown', how: 'Lie face down on a mat, reach your arms overhead, lift your chest slightly, and pull your elbows down toward your ribs while squeezing your lats.', weighted: false, home: true },
     ],
   },
   {
@@ -111,6 +115,8 @@ export const EXERCISES: FamilyDef[] = [
       { id: 'standing-curl', name: 'Standing leg curl machine', how: 'Curl one heel toward your glute on a standing leg curl machine or low cable. Enter reps per leg.' },
       { id: 'ball-curl', name: 'Stability ball leg curl', how: 'Lie on your back with heels on a ball, lift your hips, and roll the ball in.', weighted: false },
       { id: 'romanian-deadlift', name: 'Dumbbell Romanian deadlift', how: 'Soft knees, push your hips back and keep your back flat. Start light.', fallback: 'Hip-hinge fallback' },
+      { id: 'slider-leg-curl', name: 'Towel slider leg curl', how: 'Lie on your back with heels on a towel or socks on a smooth floor, lift your hips, slide heels out, and curl them back in.', weighted: false, home: true },
+      { id: 'hamstring-walkout', name: 'Hamstring bridge walkout', how: 'Lie on your back in a glute bridge, take small heel steps out until legs are nearly straight, then walk back in. Works on any rug or mat.', weighted: false, home: true },
     ],
   },
   {
@@ -128,7 +134,9 @@ export const EXERCISES: FamilyDef[] = [
       { id: 'cable-row', name: 'Seated cable row', how: 'Often labeled Low Row. Use the low cable pulley with a close-grip handle.' },
       { id: 'incline-db-row', name: 'Chest-supported dumbbell row', how: 'Lie chest-down on an incline bench and row both dumbbells. Enter one dumbbell.' },
       { id: 'db-row', name: 'Single-arm dumbbell row', how: 'One hand and knee on a bench. Enter one dumbbell, and reps per arm.' },
-      { id: 'inverted-row', name: 'Inverted body row', how: 'Hang under a bar set at waist or chest height and pull your chest to the bar.', weighted: false },
+      { id: 'prone-floor-row', name: 'Prone floor row', how: 'Lie face down on a mat with your chest lifted slightly, pull your elbows back to your sides, and squeeze your shoulder blades together.', weighted: false, home: true },
+      { id: 'towel-door-row', name: 'Towel doorway row', how: 'Loop a sturdy towel around a solid doorknob or post, lean back with straight arms, and pull your chest toward your hands.', weighted: false, home: true },
+      { id: 'inverted-row', name: 'Inverted body row', how: 'Hang under a low bar or sturdy table set at waist or chest height and pull your chest up toward it.', weighted: false, home: true },
     ],
   },
   {
@@ -141,11 +149,12 @@ export const EXERCISES: FamilyDef[] = [
     high: 40,
     unit: 'sec',
     weighted: false,
+    home: true,
     alternates: [
-      { id: 'incline-plank', name: 'Incline forearm plank', how: 'Forearms or hands on a bench with your body in a straight line.', unit: 'sec', low: 20, high: 40, weighted: false },
-      { id: 'side-plank', name: 'Side plank', how: 'Balance on one forearm and the side of your foot or knee. Log seconds per side.', unit: 'sec', low: 15, high: 30, weighted: false },
-      { id: 'dead-bug', name: 'Dead bug', how: 'Lie on your back, press your lower back flat, and slowly lower opposite arm and leg. Reps per side.', unit: 'reps', low: 8, high: 10, weighted: false },
-      { id: 'bird-dog', name: 'Bird dog', how: 'On hands and knees, extend opposite arm and leg while keeping your hips level. Reps per side.', unit: 'reps', low: 8, high: 10, weighted: false },
+      { id: 'incline-plank', name: 'Incline forearm plank', how: 'Forearms or hands on a bench, chair, or counter with your body in a straight line.', unit: 'sec', low: 20, high: 40, weighted: false, home: true },
+      { id: 'side-plank', name: 'Side plank', how: 'Balance on one forearm and the side of your foot or knee. Log seconds per side.', unit: 'sec', low: 15, high: 30, weighted: false, home: true },
+      { id: 'dead-bug', name: 'Dead bug', how: 'Lie on your back, press your lower back flat, and slowly lower opposite arm and leg. Reps per side.', unit: 'reps', low: 8, high: 10, weighted: false, home: true },
+      { id: 'bird-dog', name: 'Bird dog', how: 'On hands and knees, extend opposite arm and leg while keeping your hips level. Reps per side.', unit: 'reps', low: 8, high: 10, weighted: false, home: true },
       { id: 'pallof-press', name: 'Cable or band Pallof press', how: 'Stand sideways to a cable or band at chest height, press straight out, and resist twisting. Reps per side.', unit: 'reps', low: 10, high: 12, weighted: false },
     ],
   },
@@ -168,6 +177,7 @@ export const EXTRA_FAMILIES: FamilyDef[] = [
       { id: 'seated-db-press', name: 'Seated dumbbell shoulder press', how: 'Sit with back support and press dumbbells overhead. Enter one dumbbell.' },
       { id: 'landmine-press', name: 'Single-arm landmine press', how: 'Press the angled bar upward and forward from shoulder height. Reps per arm.', fallback: 'Angled press (shoulder-friendly)' },
       { id: 'cable-shoulder-press', name: 'Single-arm cable shoulder press', how: 'At a low cable pulley, stand staggered and press a handle overhead from shoulder height. Reps per arm.' },
+      { id: 'pike-pushup', name: 'Pike push-up', how: 'Start in an inverted-V position with hips high, lower the top of your head toward the floor between your hands, and press back up.', weighted: false, home: true },
     ],
   },
   {
@@ -186,7 +196,8 @@ export const EXTRA_FAMILIES: FamilyDef[] = [
       { id: 'cable-pull-through', name: 'Cable pull-through', how: 'At a low cable pulley, face away, hinge your hips back, and stand tall.', weighted: true },
       { id: 'hip-thrust-machine', name: 'Hip thrust machine', how: 'Often labeled Glute Drive. Drive through your heels to lift your hips to a flat tabletop position.', weighted: true, fallback: 'Glutes focus (minimal lower back)' },
       { id: 'kb-deadlift', name: 'Dumbbell or kettlebell deadlift', how: 'Stand over the weight, push your hips back, and stand tall with a flat back.', weighted: true },
-      { id: 'glute-bridge', name: 'Glute bridge', how: 'Lie on your back and lift your hips by driving through your heels.', weighted: false, fallback: 'Glutes focus (minimal lower back)' },
+      { id: 'floor-back-extension', name: 'Floor back extension', how: 'Lie face down on a mat with hands by your temples or sides, gently lift your chest by squeezing your glutes and lower back, then lower slowly.', weighted: false, home: true },
+      { id: 'glute-bridge', name: 'Glute bridge', how: 'Lie on your back and lift your hips by driving through your heels.', weighted: false, home: true, fallback: 'Glutes focus (minimal lower back)' },
     ],
   },
   {
@@ -204,6 +215,7 @@ export const EXTRA_FAMILIES: FamilyDef[] = [
     alternates: [
       { id: 'standing-calf-raise', name: 'Standing calf raise machine', how: 'Use a Standing Calf Raise machine, or hold a dumbbell in one hand on a step with a post for balance.' },
       { id: 'calf-raise', name: 'Seated calf raise machine', how: 'Sit with the pad over your lower thighs, lower your heels for a gentle stretch, and press up onto the balls of your feet.', fallback: 'Soleus focus (less upper calf)' },
+      { id: 'bodyweight-calf-raise', name: 'Bodyweight calf raise', how: 'Stand on the floor or the edge of a stair holding a wall or rail for balance, rise onto the balls of your feet, and lower slowly.', weighted: false, home: true },
     ],
   },
 ];
@@ -217,6 +229,7 @@ export const MOVES: MoveDef[] = ALL_FAMILIES.flatMap((ex): MoveDef[] => {
     ...(alternates || []).map((a): MoveDef => ({
       ...base,
       optionalFamily: undefined,
+      home: undefined,
       weighted: true,
       slot: ex.id,
       ...a,
@@ -248,6 +261,18 @@ export const sameFamily = (a: MoveDef | string | null | undefined, b: MoveDef | 
   const fb = familyRootId(b);
   return Boolean(fa && fa === fb && aId !== bId);
 };
+
+/** Best zero-equipment home bodyweight exercise in the same family (or the move itself if already home). */
+export function homeMoveFor(
+  moveOrId: MoveDef | string | null | undefined,
+  excludeIds?: ReadonlySet<string>,
+): MoveDef | undefined {
+  const m = typeof moveOrId === 'string' ? moveById(moveOrId) : moveOrId;
+  if (!m) return undefined;
+  if (m.home && !excludeIds?.has(m.id)) return m;
+  const candidates = familyMembers(m).filter(c => c.home && !excludeIds?.has(c.id));
+  return candidates.find(c => !c.fallback) || candidates[0];
+}
 
 export const CUSTOM_KINDS: ReadonlyArray<[CustomKind, string]> = [
   ['weight', 'Weight and reps'],

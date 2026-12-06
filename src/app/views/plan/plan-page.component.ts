@@ -124,9 +124,9 @@ const SHORT_WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
 
     <section class="card bg-base-100 border border-base-300 shadow-xs" id="plan-swap">
       <div class="card-body p-4 gap-3">
-        <h2 class="text-base font-bold m-0">If a machine is taken</h2>
+        <h2 class="text-base font-bold m-0">Alternates and home swaps</h2>
         <p class="text-sm opacity-75 m-0">
-          Tap Swap on an exercise during your workout to pick another movement in the same family. Each alternate keeps its own weight history.
+          Tap Swap on an exercise during your workout to pick another machine or a no-equipment home swap in the same family, or use Switch to home on Today for a full-body bodyweight session. Each alternate keeps its own history.
         </p>
 
         @for (fam of swapFamilies; track fam.family.id) {
@@ -139,6 +139,9 @@ const SHORT_WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
               @for (a of fam.alternates; track a.id) {
                 <li>
                   <span>{{ a.name }}{{ a.fallback ? ' (' + a.fallback + ')' : '' }}: {{ a.how }} </span>
+                  @if (a.home) {
+                    <span class="badge badge-info badge-outline badge-xs mr-1 align-middle">Home</span>
+                  }
                   <a
                     class="link ext-link text-xs"
                     [href]="vUrl(a)"

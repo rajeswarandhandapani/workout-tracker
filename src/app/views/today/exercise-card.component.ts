@@ -122,7 +122,7 @@ const stamp = (seconds: number): string =>
             [attr.aria-label]="'Swap ' + activeMove().name"
             (click)="swapOpen.set(!swapOpen())"
           >
-            {{ swapped() ? 'Change' : (slot().id === 'plank' ? 'Swap exercise' : 'Machine taken? Swap') }}
+            {{ swapped() ? 'Change' : (activeMove().home ? 'Swap exercise' : 'Swap / home') }}
           </button>
         }
         <a
@@ -195,6 +195,9 @@ const stamp = (seconds: number): string =>
                   <strong class="text-sm font-semibold">
                     {{ choice.id === slot().id ? choice.name + ' (planned)' : choice.name }}
                   </strong>
+                  @if (choice.home) {
+                    <span class="badge badge-info badge-outline badge-xs">Home</span>
+                  }
                   @if (choice.fallback) {
                     <span class="badge badge-warning badge-xs">{{ choice.fallback }}</span>
                   }

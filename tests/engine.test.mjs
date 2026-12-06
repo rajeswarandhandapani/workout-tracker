@@ -4,7 +4,7 @@ import {
   DEFAULT_REMINDER, addDays, cleanSettings, exerciseHistory, isEmptyDay, lastCardio, lastPerformance, makeBackup, makeCalendar, mondayOf, moderateMinutes, nextMonday, parseBackup,
   programRows, programTotals, programWeek, readyToIncrease, reminderDue, reminderFor, setCountFor, setsDone, statusOf, weekSummary, dayExerciseIds, suggestNext,
 } from '../src/app/domain/logic.ts';
-import { ALL_FAMILIES, EXTRA_FAMILIES, lookupMove, customMove, MAX_SETS, EXERCISES, MOVES, ROUTINES, STEP_IDS, TOTAL_SETS, alternatesOf, gifUrl, moveById, sameFamily, target, videoUrl } from '../src/app/domain/plan.ts';
+import { ALL_FAMILIES, EXTRA_FAMILIES, lookupMove, customMove, MAX_SETS, EXERCISES, MOVES, ROUTINES, STEP_IDS, TOTAL_SETS, alternatesOf, familyMembers, gifUrl, homeMoveFor, moveById, sameFamily, target, videoUrl } from '../src/app/domain/plan.ts';
 import { hasAnimation, hasArt } from '../src/app/domain/art.ts';
 import {
   SETTINGS_CHUNK_ID,
@@ -53,25 +53,58 @@ test('alternates keep the family and valid targets of the exercise they replace'
     }
   }
   assert.equal(moveById('goblet-squat').weighted, true);
+  assert.equal(moveById('push-up').weighted, false);
   assert.equal(moveById('incline-pushup').weighted, false);
   assert.equal(moveById('dead-bug').unit, 'reps');
   assert.equal(moveById('assisted-pullup').assisted, true);
   assert.ok(alternatesOf(PLANK).length >= 5, 'plank has core stability alternates');
 });
 
+test('every exercise family has a zero-equipment home bodyweight swap', () => {
+  for (const fam of ALL_FAMILIES) {
+    const homeOptions = familyMembers(fam).filter(m => m.home);
+    assert.ok(homeOptions.length >= 1, `${fam.name} (${fam.family}) has at least one home swap`);
+    for (const opt of homeOptions) {
+      assert.equal(opt.weighted, false, `${opt.name} needs no weight entry`);
+    }
+    const best = homeMoveFor(fam);
+    assert.ok(best?.home, `${fam.name} resolves a home move`);
+    assert.equal(best.fallback, undefined, `${fam.name} resolves a non-fallback home move`);
+  }
+  assert.deepEqual(
+    EXERCISES.map(e => homeMoveFor(e)?.id),
+    ['push-up', 'bodyweight-squat', 'floor-lat-pulldown', 'slider-leg-curl', 'prone-floor-row', 'plank'],
+  );
+  assert.deepEqual(
+    EXTRA_FAMILIES.map(e => homeMoveFor(e)?.id),
+    ['pike-pushup', 'floor-back-extension', 'bodyweight-calf-raise'],
+  );
+  assert.equal(moveById('pallof-press').home, undefined, 'cable/band move does not inherit home from plank');
+  assert.equal(homeMoveFor('chest-press', new Set(['push-up']))?.id, 'incline-pushup');
+  assert.equal(homeMoveFor('leg-press', new Set(['bodyweight-squat']))?.id, 'reverse-lunge');
+});
+
 test('sameFamily allows swapping between any two exercises in a family', () => {
+  assert.equal(sameFamily('chest-press', 'push-up'), true);
   assert.equal(sameFamily('leg-press', 'goblet-squat'), true);
+  assert.equal(sameFamily('leg-press', 'bodyweight-squat'), true);
   assert.equal(sameFamily('leg-press', 'leg-extension'), true);
+  assert.equal(sameFamily('lat-pulldown', 'floor-lat-pulldown'), true);
+  assert.equal(sameFamily('leg-curl', 'slider-leg-curl'), true);
+  assert.equal(sameFamily('seated-row', 'prone-floor-row'), true);
+  assert.equal(sameFamily('shoulder-press', 'pike-pushup'), true);
+  assert.equal(sameFamily('back-extension', 'floor-back-extension'), true);
   assert.equal(sameFamily('back-extension', 'glute-bridge'), true);
+  assert.equal(sameFamily('leg-press-calf', 'bodyweight-calf-raise'), true);
   assert.equal(sameFamily('leg-press-calf', 'calf-raise'), true);
   assert.equal(sameFamily('goblet-squat', 'smith-squat'), true);
   assert.equal(sameFamily('leg-press', 'leg-press'), false);
   assert.equal(sameFamily('leg-press', 'db-row'), false);
   const file = JSON.stringify({
     app: 'workout-tracker',
-    days: [{ date: '2026-11-09', gym: { swaps: { 'goblet-squat': 'smith-squat', 'leg-press': 'db-row' } } }],
+    days: [{ date: '2026-11-09', gym: { swaps: { 'goblet-squat': 'smith-squat', 'chest-press': 'push-up', 'leg-press': 'db-row' } } }],
   });
-  assert.deepEqual(parseBackup(file).days[0].gym.swaps, { 'goblet-squat': 'smith-squat' });
+  assert.deepEqual(parseBackup(file).days[0].gym.swaps, { 'goblet-squat': 'smith-squat', 'chest-press': 'push-up' });
 });
 
 test('assisted pull-up reduces assistance weight to progress and adds assistance to ease off', () => {

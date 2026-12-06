@@ -875,6 +875,104 @@ const SCENES: Record<string, SceneDef> = {
     draw: () => ({ back: [frame([146, 36], [146, G - 2], 7), box(100, 158, 28, 10, 'art-pad-fill', 2)], front: [] }),
     extra: p => dumbbell(add(p.ha, [0, 3]), 0, 18),
   },
+  'push-up': {
+    poses: [
+      { hip: [99, 149], sh: [144, 142], hand: [148, 160], foot: [34, 158], arm: 1, leg: 1, toe: 75 },
+      { hip: [94, 130], sh: [137, 113], hand: [148, 160], foot: [34, 158], arm: 1, leg: 1, toe: 75 },
+    ],
+    arrow: [[116, 114], [116, 82]],
+    draw: () => ({ back: [pad([18, 165], [204, 165], 6)], front: [] }),
+  },
+  'bodyweight-squat': {
+    poses: [
+      { hip: [108, 96], lean: 4, hand: [136, 86], foot: [116, 160], arm: 1 },
+      { hip: [84, 128], lean: 28, hand: [148, 92], foot: [116, 160], arm: 1 },
+    ],
+    arrow: [[164, 84], [164, 122]],
+    draw: () => ({ back: [], front: [] }),
+  },
+  'reverse-lunge': {
+    poses: [
+      { hip: [118, 96], lean: 2, hand: [116, 94], foot: [122, 160], foot2: [110, 160], leg: -1, leg2: -1, arm: 1 },
+      { hip: [112, 124], lean: 6, hand: [112, 120], foot: [142, 160], foot2: [72, 158], leg: -1, leg2: -1, arm: 1, toe2: 65 },
+    ],
+    arrow: [[160, 92], [160, 128]],
+    draw: () => ({ back: [], front: [] }),
+  },
+  'floor-lat-pulldown': {
+    poses: [
+      { hip: [102, 156], sh: [148, 148], head: [164, 138], hand: [194, 140], foot: [36, 156], leg: 1, arm: 1, toe: 100 },
+      { hip: [102, 156], sh: [147, 139], head: [164, 129], hand: [142, 146], foot: [36, 156], leg: 1, arm: 1, toe: 100 },
+    ],
+    arrow: [[192, 114], [156, 114]],
+    draw: () => ({ back: [pad([18, 165], [214, 165], 6)], front: [] }),
+  },
+  'slider-leg-curl': {
+    poses: [
+      { hip: [104, 136], sh: [60, 152], head: [42, 154], hand: [106, 160], foot: [168, 158], leg: -1, arm: 1, toe: -75 },
+      { hip: [104, 126], sh: [60, 152], head: [42, 154], hand: [106, 160], foot: [134, 158], leg: -1, arm: 1, toe: -55 },
+    ],
+    arrow: [[170, 134], [140, 134]],
+    draw: p => ({
+      back: [pad([20, 165], [116, 165], 6), ln([p.an[0] - 8, 164], [p.an[0] + 12, 164], 'art-grip', 6)],
+      front: [],
+    }),
+  },
+  'hamstring-walkout': {
+    poses: [
+      { hip: [104, 126], sh: [60, 152], head: [42, 154], hand: [106, 160], foot: [140, 158], foot2: [132, 158], leg: -1, leg2: -1, arm: 1, toe: -35, toe2: -35 },
+      { hip: [104, 138], sh: [60, 152], head: [42, 154], hand: [106, 160], foot: [168, 158], foot2: [154, 158], leg: -1, leg2: -1, arm: 1, toe: -75, toe2: -65 },
+    ],
+    arrow: [[144, 134], [174, 134]],
+    draw: () => ({ back: [pad([18, 165], [204, 165], 6)], front: [] }),
+  },
+  'prone-floor-row': {
+    poses: [
+      { hip: [102, 156], sh: [147, 146], head: [164, 139], hand: [188, 156], foot: [36, 156], leg: 1, arm: 1, toe: 100 },
+      { hip: [102, 156], sh: [146, 138], head: [163, 128], hand: [132, 146], foot: [36, 156], leg: 1, arm: 1, toe: 100 },
+    ],
+    arrow: [[186, 126], [150, 126]],
+    draw: () => ({ back: [pad([18, 165], [208, 165], 6)], front: [] }),
+  },
+  'towel-door-row': {
+    poses: [
+      { hip: [92, 110], sh: [66, 72], hand: [112, 86], foot: [134, 160], arm: 1, leg: -1, toe: -25 },
+      { hip: [118, 98], sh: [108, 54], hand: [132, 84], foot: [134, 160], arm: 1, leg: -1, toe: -10 },
+    ],
+    arrow: [[82, 54], [112, 46]],
+    draw: p => ({
+      back: [
+        frame([186, 18], [186, G - 2], 8),
+        dot([180, 96], 5, 'art-pulley'),
+        spec('line', { x1: 180, y1: 96, x2: p.ha[0], y2: p.ha[1], class: 'art-band', 'stroke-width': 4.5 }),
+      ],
+      front: [],
+    }),
+  },
+  'pike-pushup': {
+    poses: [
+      { hip: [96, 98], sh: [128, 128], hand: [160, 160], foot: [68, 158], arm: -1, leg: -1, toe: 60 },
+      { hip: [104, 106], sh: [140, 136], hand: [160, 160], foot: [68, 158], arm: -1, leg: -1, toe: 60 },
+    ],
+    arrow: [[160, 106], [176, 128]],
+    draw: () => ({ back: [pad([20, 165], [204, 165], 6)], front: [] }),
+  },
+  'floor-back-extension': {
+    poses: [
+      { hip: [102, 156], sh: [148, 152], head: [166, 150], hand: [162, 154], foot: [36, 156], leg: 1, arm: -1, toe: 100 },
+      { hip: [102, 156], sh: [144, 136], head: [160, 128], hand: [158, 132], foot: [36, 146], leg: 1, arm: -1, toe: 110 },
+    ],
+    arrow: [[180, 146], [180, 118]],
+    draw: () => ({ back: [pad([18, 165], [208, 165], 6)], front: [] }),
+  },
+  'bodyweight-calf-raise': {
+    poses: [
+      { hip: [104, 102], lean: 2, hand: [144, 86], hand2: [104, 134], foot: [110, 160], arm: 1, arm2: -1, toe: 10 },
+      { hip: [104, 92], lean: 2, hand: [144, 84], hand2: [104, 124], foot: [110, 150], arm: 1, arm2: -1, toe: 48 },
+    ],
+    arrow: [[82, 146], [82, 120]],
+    draw: () => ({ back: [frame([148, 32], [148, G - 2], 7), box(96, 158, 30, 10, 'art-pad-fill', 2)], front: [] }),
+  },
 
   /* ---------- Warm-up and stretch steps ---------- */
 
@@ -1198,6 +1296,17 @@ const CUES: Record<string, [string, string]> = {
   'calf-raise': ['Press onto toes', 'Lower slowly'],
   'leg-press-calf': ['Press through toes', 'Lower slowly'],
   'standing-calf-raise': ['Raise onto toes', 'Lower slowly'],
+  'push-up': ['Push up', 'Lower with control'],
+  'bodyweight-squat': ['Squat down with control', 'Stand tall'],
+  'reverse-lunge': ['Step back and lower', 'Drive up to stand'],
+  'floor-lat-pulldown': ['Pull elbows to ribs', 'Reach overhead with control'],
+  'slider-leg-curl': ['Slide heels in', 'Extend with control'],
+  'hamstring-walkout': ['Walk heels out', 'Walk back in'],
+  'prone-floor-row': ['Pull elbows back', 'Reach forward with control'],
+  'towel-door-row': ['Pull chest to hands', 'Lower back with control'],
+  'pike-pushup': ['Lower head toward floor', 'Press back up'],
+  'floor-back-extension': ['Lift chest gently', 'Lower with control'],
+  'bodyweight-calf-raise': ['Rise onto toes', 'Lower slowly'],
   'gp-cardio': ['Walk at an easy pace', 'Keep shoulders relaxed'],
   'gp-legs': ['Swing forward', 'Swing back with control'],
   'cp-legs': ['Swing forward', 'Swing back with control'],
@@ -1218,6 +1327,10 @@ const LOWER_FIRST = new Set([
   'split-squat',
   'kb-deadlift',
   'gp-squat',
+  'bodyweight-squat',
+  'reverse-lunge',
+  'hamstring-walkout',
+  'pike-pushup',
 ]);
 
 const FAST = 1000;

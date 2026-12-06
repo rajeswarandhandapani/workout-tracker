@@ -26,7 +26,7 @@ import {
   weekDates,
   weekdayOf,
 } from '../../domain/logic';
-import type { CustomKind, MoveDef } from '../../domain/models';
+import type { CustomKind, MoveDef, WorkoutDay } from '../../domain/models';
 import {
   CARDIO_GOAL,
   CHECK_FIRST,
@@ -38,6 +38,7 @@ import {
   SAFETY,
   SCHEDULE,
   WEEKS,
+  homeMoveFor,
   phaseOf,
 } from '../../domain/plan';
 import { dayLetter, longDate, mondayOf } from '../../kit/dates';
@@ -225,6 +226,32 @@ import { RoutineCardComponent } from './routine-card.component';
                 [max]="gymTotalSets() || 1"
               ></progress>
             </div>
+
+            @if (canSwapToHome() || canRestoreGym()) {
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <span class="text-xs opacity-75">
+                  {{ allHomeMode() ? 'Home bodyweight workout' : 'Working out from home?' }}
+                </span>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  @if (canSwapToHome()) {
+                    <button
+                      type="button"
+                      class="btn btn-outline btn-xs rounded-full min-h-8"
+                      data-testid="home-workout-btn"
+                      (click)="swapAllToHome()"
+                    >Switch to home</button>
+                  }
+                  @if (canRestoreGym()) {
+                    <button
+                      type="button"
+                      class="btn btn-outline btn-xs rounded-full min-h-8"
+                      data-testid="gym-workout-btn"
+                      (click)="restoreGymSwaps()"
+                    >Back to gym</button>
+                  }
+                </div>
+              </div>
+            }
 
             @if (slots().length === 0) {
               <p class="text-sm opacity-75 m-0">No exercises for this day. Add one below.</p>
@@ -540,6 +567,45 @@ export class TodayPageComponent {
 
   readonly noteText = computed(() => this.day().note || '');
 
+  private slotHasDoneSets(d: WorkoutDay, slot: MoveDef): boolean {
+    const activeId = d.gym?.swaps?.[slot.id] || slot.id;
+    return (d.gym?.sets?.[activeId] || []).some(s => s?.done);
+  }
+
+  private activeSlotMove(d: WorkoutDay, slot: MoveDef): MoveDef {
+    const swappedId = d.gym?.swaps?.[slot.id];
+    return (swappedId ? this.state.findMove(swappedId) : undefined) || slot;
+  }
+
+  readonly canSwapToHome = computed(() => {
+    const d = this.day();
+    const list = this.slots();
+    const used = new Set<string>();
+    for (const slot of list) {
+      const active = this.activeSlotMove(d, slot);
+      if (this.slotHasDoneSets(d, slot) || active.home) used.add(active.id);
+    }
+    return list.some(slot => {
+      if (this.slotHasDoneSets(d, slot)) return false;
+      const active = this.activeSlotMove(d, slot);
+      if (active.home) return false;
+      return Boolean(homeMoveFor(slot, used));
+    });
+  });
+
+  readonly canRestoreGym = computed(() => {
+    const d = this.day();
+    return this.slots().some(slot => {
+      if (this.slotHasDoneSets(d, slot)) return false;
+      const swappedId = d.gym?.swaps?.[slot.id];
+      if (!swappedId || swappedId === slot.id) return false;
+      const active = this.state.findMove(swappedId);
+      return Boolean(active?.home && !slot.home);
+    });
+  });
+
+  readonly allHomeMode = computed(() => !this.canSwapToHome() && this.canRestoreGym());
+
   constructor() {
     effect(() => {
       this.activeDate();
@@ -575,6 +641,88 @@ export class TodayPageComponent {
     if (nextIdx >= 0 && nextIdx < list.length) {
       this.openSlotId.set(list[nextIdx].id);
     }
+  }
+
+  async swapAllToHome(): Promise<void> {
+    const d = this.day();
+    const list = this.slots();
+    const prevGym = d.gym ? structuredClone(d.gym) : undefined;
+    const used = new Set<string>();
+    for (const slot of list) {
+      const active = this.activeSlotMove(d, slot);
+      if (this.slotHasDoneSets(d, slot) || active.home) used.add(active.id);
+    }
+
+    const planSwaps: Array<{ slot: MoveDef; active: MoveDef; target: MoveDef }> = [];
+    for (const slot of list) {
+      if (this.slotHasDoneSets(d, slot)) continue;
+      const active = this.activeSlotMove(d, slot);
+      if (active.home) continue;
+      const targetHome = homeMoveFor(slot, used);
+      if (!targetHome || targetHome.id === active.id) continue;
+      used.add(targetHome.id);
+      planSwaps.push({ slot, active, target: targetHome });
+    }
+
+    if (!planSwaps.length) return;
+    await this.state.mutateDay(d.date, copy => {
+      const gym = this.state.ensureGym(copy);
+      if (!gym.swaps) gym.swaps = {};
+      for (const { slot, active, target } of planSwaps) {
+        delete gym.sets?.[active.id];
+        delete gym.counts?.[active.id];
+        delete gym.effort?.[active.id];
+        if (target.id === slot.id) delete gym.swaps[slot.id];
+        else gym.swaps[slot.id] = target.id;
+      }
+      if (!Object.keys(gym.swaps).length) delete gym.swaps;
+    });
+
+    this.toast.show('Switched to home bodyweight swaps for today.', {
+      label: 'Undo',
+      run: () => {
+        void this.state.mutateDay(d.date, copy => {
+          if (prevGym) copy.gym = prevGym;
+          else delete copy.gym;
+        });
+      },
+    });
+  }
+
+  async restoreGymSwaps(): Promise<void> {
+    const d = this.day();
+    const list = this.slots();
+    const prevGym = d.gym ? structuredClone(d.gym) : undefined;
+    let restored = 0;
+
+    await this.state.mutateDay(d.date, copy => {
+      const gym = this.state.ensureGym(copy);
+      if (!gym.swaps) return;
+      for (const slot of list) {
+        if (this.slotHasDoneSets(d, slot)) continue;
+        const swappedId = gym.swaps[slot.id];
+        if (!swappedId || swappedId === slot.id) continue;
+        const active = this.state.findMove(swappedId);
+        if (!active?.home || slot.home) continue;
+        delete gym.sets?.[swappedId];
+        delete gym.counts?.[swappedId];
+        delete gym.effort?.[swappedId];
+        delete gym.swaps[slot.id];
+        restored += 1;
+      }
+      if (!Object.keys(gym.swaps).length) delete gym.swaps;
+    });
+
+    if (!restored) return;
+    this.toast.show('Switched back to planned gym exercises.', {
+      label: 'Undo',
+      run: () => {
+        void this.state.mutateDay(d.date, copy => {
+          if (prevGym) copy.gym = prevGym;
+          else delete copy.gym;
+        });
+      },
+    });
   }
 
   formatShort(iso: string): string {

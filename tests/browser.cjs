@@ -178,6 +178,28 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   assert.ok(await page.getByRole('button', { name: 'Next day' }).isDisabled(), 'future days cannot be logged');
   await noOverflow(page, 'Today');
 
+  // One-tap home workout swaps every machine slot to a zero-equipment bodyweight move and can switch back cleanly.
+  await testId(page, 'home-workout-btn').click();
+  await page.locator('#toast', { hasText: 'home bodyweight swaps' }).waitFor();
+  assert.deepEqual(
+    await page.locator('.exercise-tile .tile-name').allTextContents(),
+    ['Push-up', 'Bodyweight squat', 'Floor lat pulldown', 'Towel slider leg curl', 'Prone floor row', 'Plank'],
+  );
+  await noOverflow(page, 'Today in home mode');
+  await openExercise(page, 'chest-press');
+  await waitText(exercise(page, 'chest-press').locator('h3'), 'Push-up');
+  assert.equal(await exercise(page, 'chest-press').locator('.set:not(.head)').first().locator('input').count(), 1, 'push-up needs no weight input');
+  await exercise(page, 'chest-press').getByRole('button', { name: 'Swap Push-up' }).click();
+  await exercise(page, 'chest-press').getByRole('button', { name: /Incline push-up/ }).click();
+  await waitText(exercise(page, 'chest-press').locator('h3'), 'Incline push-up');
+  await closeExercise(page);
+  await testId(page, 'gym-workout-btn').click();
+  await page.locator('#toast', { hasText: 'planned gym exercises' }).waitFor();
+  assert.deepEqual(
+    await page.locator('.exercise-tile .tile-name').allTextContents(),
+    ['Chest press machine', 'Leg press machine', 'Lat pulldown machine', 'Seated leg curl machine', 'Seated row machine', 'Plank'],
+  );
+
   // Opening a tile opens the modal with prev/next navigation, drawings, muscle diagrams, and animation controls.
   await openExercise(page, 'chest-press');
   await waitText(testId(page, 'modal-position'), '1 / 6');
@@ -593,6 +615,14 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   assert.ok(await page.getByRole('heading', { name: 'Leg press machine', level: 3 }).isVisible());
   assert.ok(await page.getByText('Goblet squat: Hold one dumbbell').isVisible());
   assert.ok(await page.getByText(/Leg extension machine \(Quads only/).isVisible());
+  assert.ok(await page.getByText(/Push-up: Hands under your shoulders/).isVisible());
+  assert.ok(await page.getByText(/Bodyweight squat: Feet shoulder-width apart/).isVisible());
+  assert.ok(await page.getByText(/Floor lat pulldown: Lie face down/).isVisible());
+  assert.ok(await page.getByText(/Towel slider leg curl: Lie on your back/).isVisible());
+  assert.ok(await page.getByText(/Prone floor row: Lie face down/).isVisible());
+  assert.ok(await page.getByText(/Pike push-up: Start in an inverted-V/).isVisible());
+  assert.ok(await page.getByText(/Floor back extension: Lie face down/).isVisible());
+  assert.ok(await page.getByText(/Bodyweight calf raise: Stand on the floor/).isVisible());
   assert.ok(await page.getByRole('heading', { name: 'Shoulder press machine', level: 3 }).isVisible());
   assert.ok(await page.getByRole('heading', { name: 'Leg press calf raise', level: 3 }).isVisible());
   assert.ok(await page.getByRole('heading', { name: 'Gym cool-down and stretch' }).isVisible());

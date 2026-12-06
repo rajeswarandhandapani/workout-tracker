@@ -68,6 +68,7 @@ export interface MoveDef {
   high: number;
   unit: MoveUnit;
   weighted: boolean;
+  home?: boolean;
   assisted?: boolean;
   how?: string;
   video?: string;
@@ -84,6 +85,7 @@ export interface AlternateDef {
   name: string;
   how: string;
   weighted?: boolean;
+  home?: boolean;
   assisted?: boolean;
   unit?: MoveUnit;
   low?: number;
