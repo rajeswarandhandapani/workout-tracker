@@ -13,6 +13,7 @@ import {
   type WorkoutSnapshot,
   type WorkoutSyncLedger,
 } from '../domain/sync-merge';
+import { RestTimerService } from './rest-timer.service';
 import { WorkoutStateService } from './workout-state.service';
 import { WorkoutStoreService, type WorkoutStoreMutation } from './workout-store.service';
 
@@ -21,12 +22,13 @@ export class WorkoutSyncService {
   private readonly cloudSync = inject(CloudSyncService);
   private readonly store = inject(WorkoutStoreService);
   private readonly state = inject(WorkoutStateService);
+  private readonly restTimer = inject(RestTimerService);
   private readonly themeSvc = inject(ThemeService);
 
   private ledgerQueue: Promise<void> = Promise.resolve();
   private started = false;
 
-  start(): void {
+  async start(): Promise<void> {
     if (this.started) return;
     this.started = true;
 
@@ -37,11 +39,12 @@ export class WorkoutSyncService {
       this.queueMutation({ kind: 'settings' });
     });
 
-    this.cloudSync.configure({
+    await this.cloudSync.configure({
       appId: 'workout-tracker',
       exportChunks: chunkIds => this.exportChunks(chunkIds),
       mergeChunks: chunks => this.mergeChunks(chunks),
       clearLocalData: async () => {
+        this.restTimer.stop();
         this.themeSvc.setTheme('system', { silent: true });
         await this.state.clearLocalOnSignOut();
       },

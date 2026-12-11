@@ -30,9 +30,9 @@ export const appConfig: ApplicationConfig = {
       const state = inject(WorkoutStateService);
       const reminder = inject(ReminderService);
       const sync = inject(WorkoutSyncService);
+      await sync.start();
       await state.init();
       reminder.start();
-      sync.start();
     }),
   ],
 };
