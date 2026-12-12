@@ -249,7 +249,10 @@ export class DataPageComponent {
     };
   });
 
-  readonly todayReminderTitle = computed(() => reminderFor(this.state.today()).title);
+  readonly todayReminderTitle = computed(() => {
+    const today = this.state.today();
+    return reminderFor(today, this.state.days()[today]).title;
+  });
   readonly loggedCount = computed(() => Object.values(this.state.days()).filter(d => !isEmptyDay(d)).length);
 
   formatShort(iso: string): string {
@@ -346,11 +349,22 @@ export class DataPageComponent {
   }
 
   deleteCustom(made: CustomMoveDef): void {
-    void this.state.updateSettings(prev => ({
-      ...prev,
-      custom: prev.custom.filter(m => m.id !== made.id),
-      routine: prev.routine ? prev.routine.filter(id => id !== made.id) : null,
-    }));
+    void this.state.updateSettings(prev => {
+      const nextSplits = prev.splitRoutines
+        ? Object.fromEntries(
+            Object.entries(prev.splitRoutines).map(([k, list]) => [
+              k,
+              Array.isArray(list) ? list.filter(id => id !== made.id) : list,
+            ]),
+          )
+        : undefined;
+      return {
+        ...prev,
+        custom: prev.custom.filter(m => m.id !== made.id),
+        routine: prev.routine ? prev.routine.filter(id => id !== made.id) : null,
+        ...(nextSplits ? { splitRoutines: nextSplits } : {}),
+      };
+    });
     this.toast.show(`${made.name} deleted.`);
   }
 

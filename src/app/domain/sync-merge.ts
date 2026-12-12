@@ -88,6 +88,7 @@ export function normalizeWorkoutSettings(raw: unknown): WorkoutSettings {
     beep: cleaned.beep ?? true,
     step: cleaned.step ?? 5,
     routine: rec && rec['routine'] === null ? null : cleaned.routine ?? null,
+    ...(cleaned.splitRoutines ? { splitRoutines: cleaned.splitRoutines } : {}),
     custom: cleaned.custom ?? [],
     reminder: cleaned.reminder ?? { ...DEFAULT_REMINDER, days: [...DEFAULT_REMINDER.days] },
   };

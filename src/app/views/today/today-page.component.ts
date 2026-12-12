@@ -13,33 +13,38 @@ import { shortDate } from '../../kit/dates';
 import { ToastService } from '../../kit/toast.service';
 import { DayCellComponent } from '../../components/day-cell.component';
 import {
+  activeGymSplitFor,
   addDays,
   cardioOf,
   cleanSettings,
   dayExerciseIds,
+  effectiveModeFor,
+  effectivePlanFor,
+  isGymMode,
   lastPerformance,
   nextMonday,
   planDone,
   programWeek,
+  scheduledModeFor,
   setCountFor,
   setsDone,
   weekDates,
-  weekdayOf,
+  withSplitRoutine,
 } from '../../domain/logic';
-import type { CustomKind, MoveDef, WorkoutDay } from '../../domain/models';
+import type { CustomKind, DayMode, GymSplit, MoveDef, WorkoutDay } from '../../domain/models';
 import {
   CARDIO_GOAL,
   CHECK_FIRST,
   CUSTOM_KINDS,
-  EXERCISES,
   GYM_PER_WEEK,
   ROUTINES,
   type RoutineKey,
   SAFETY,
-  SCHEDULE,
   WEEKS,
+  WORKOUT_MODES,
   homeMoveFor,
   phaseOf,
+  workoutModeById,
 } from '../../domain/plan';
 import { dayLetter, longDate, mondayOf } from '../../kit/dates';
 import { WorkoutStateService } from '../../services/workout-state.service';
@@ -167,17 +172,47 @@ import { RoutineCardComponent } from './routine-card.component';
         </div>
       </div>
 
-      <section class="flex items-center justify-between gap-3 px-0.5">
-        <div>
-          <span class="text-xs opacity-70">{{ isToday() ? 'Planned today' : 'Planned' }}</span>
-          <h2 class="text-base font-bold m-0">{{ plan().title }}</h2>
-        </div>
-        <div class="text-right shrink-0">
-          @if (isPlanDone()) {
-            <span class="badge badge-success badge-soft font-semibold">Done</span>
-          } @else {
-            <span class="text-xs opacity-75">{{ plan().time }}</span>
-          }
+      <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="day-mode-card">
+        <div class="card-body p-3.5 gap-2.5">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <span class="text-xs opacity-70 block" data-testid="plan-caption">{{ planCaption() }}</span>
+              <h2 class="text-base font-bold leading-snug m-0" data-testid="plan-title">{{ plan().title }}</h2>
+            </div>
+            <div class="text-right shrink-0 pt-0.5">
+              @if (isPlanDone()) {
+                <span class="badge badge-success badge-soft font-semibold" data-testid="plan-done-badge">Done</span>
+              } @else {
+                <span class="text-xs opacity-75">{{ plan().time }}</span>
+              }
+            </div>
+          </div>
+
+          <div
+            class="mode-switcher"
+            role="group"
+            aria-label="Workout type for this day"
+            data-testid="mode-switcher"
+          >
+            @for (m of workoutModes; track m.id) {
+              <button
+                type="button"
+                class="mode-pill"
+                [class.mode-cardio]="m.kind === 'cardio'"
+                [class.mode-gym]="m.kind === 'gym'"
+                [class.is-scheduled]="m.id === scheduledMode()"
+                [attr.data-mode]="m.id"
+                [attr.aria-pressed]="'' + (activeMode() === m.id)"
+                [attr.aria-label]="m.label + (m.id === scheduledMode() ? ' (scheduled)' : '')"
+                (click)="selectMode(m.id)"
+              >
+                <span class="mode-pill-label">{{ m.label }}</span>
+                @if (m.id === scheduledMode() && activeMode() !== m.id) {
+                  <span class="mode-dot" aria-hidden="true"></span>
+                }
+              </button>
+            }
+          </div>
         </div>
       </section>
 
@@ -213,9 +248,12 @@ import { RoutineCardComponent } from './routine-card.component';
         <section class="card bg-base-100 border border-base-300 shadow-xs">
           <div class="card-body p-4 gap-3">
             <div class="flex flex-col gap-1.5">
-              <div class="flex items-center justify-between gap-2">
-                <h2 class="text-base font-bold m-0">Gym workout</h2>
-                <span class="text-sm opacity-75 tabular-nums" data-testid="set-count">
+              <div class="flex items-baseline justify-between gap-2">
+                <div class="min-w-0">
+                  <h2 class="text-base font-bold m-0" data-testid="gym-title">{{ gymSectionTitle() }}</h2>
+                  <p class="text-xs opacity-70 m-0">{{ gymSectionSubtitle() }}</p>
+                </div>
+                <span class="text-sm opacity-75 tabular-nums shrink-0" data-testid="set-count">
                   {{ gymDoneSets() }} of {{ gymTotalSets() }} sets
                 </span>
               </div>
@@ -455,11 +493,35 @@ export class TodayPageComponent {
   readonly cardioGoal = CARDIO_GOAL;
   readonly gymPerWeek = GYM_PER_WEEK;
   readonly customKinds = CUSTOM_KINDS;
+  readonly workoutModes = WORKOUT_MODES;
 
   readonly activeDate = computed(() => this.state.date());
   readonly isToday = computed(() => this.activeDate() === this.state.today());
   readonly day = computed(() => this.state.currentDay());
-  readonly plan = computed(() => SCHEDULE[weekdayOf(this.activeDate())]);
+  readonly scheduledMode = computed<DayMode | null>(() => scheduledModeFor(this.activeDate()));
+  readonly activeMode = computed<DayMode | null>(() => effectiveModeFor(this.activeDate(), this.day()));
+  readonly activeGymSplit = computed<GymSplit>(() => activeGymSplitFor(this.activeDate(), this.day()));
+  readonly plan = computed(() => effectivePlanFor(this.activeDate(), this.day()));
+  readonly isOverridden = computed(
+    () => !this.day().rest && Boolean(this.day().mode) && this.day().mode !== this.scheduledMode(),
+  );
+  readonly planCaption = computed(() => {
+    if (this.day().rest) return 'Rest day';
+    if (this.isOverridden()) {
+      const scheduled = this.scheduledMode();
+      return scheduled
+        ? `Switched · planned: ${workoutModeById(scheduled).label}`
+        : 'Switched · planned: Rest';
+    }
+    return this.isToday() ? 'Planned today' : 'Planned';
+  });
+  readonly gymSectionTitle = computed(() => {
+    const split = this.activeGymSplit();
+    if (split === 'upper-body') return 'Upper-body workout';
+    if (split === 'lower-body') return 'Lower-body workout';
+    return 'Gym workout';
+  });
+  readonly gymSectionSubtitle = computed(() => workoutModeById(this.activeGymSplit()).subtitle);
   readonly weekDays = computed(() => weekDates(mondayOf(this.activeDate())));
   readonly weekSum = computed(() => this.state.activeWeekSummary());
   readonly isPlanDone = computed(() => planDone(this.activeDate(), this.day()));
@@ -510,7 +572,7 @@ export class TodayPageComponent {
   });
 
   readonly slots = computed<MoveDef[]>(() =>
-    dayExerciseIds(this.day(), this.state.routineIds())
+    dayExerciseIds(this.day(), this.state.activeRoutineIds())
       .map(id => this.state.findMove(id))
       .filter((m): m is MoveDef => Boolean(m)),
   );
@@ -752,6 +814,42 @@ export class TodayPageComponent {
     if (typeof window !== 'undefined') window.scrollTo(0, 0);
   }
 
+  async selectMode(mode: DayMode): Promise<void> {
+    const d = this.day();
+    if (this.activeMode() === mode && !d.rest) return;
+    const prevMode = d.mode;
+    const prevRest = d.rest;
+    const scheduled = scheduledModeFor(d.date);
+    const nextMode = mode === scheduled ? undefined : mode;
+
+    if (isGymMode(mode) && this.state.addingGymDate() === d.date) {
+      this.state.addingGymDate.set(null);
+    }
+    if (mode === 'cardio' && this.state.addingCardioDate() === d.date) {
+      this.state.addingCardioDate.set(null);
+    }
+
+    await this.state.mutateDay(d.date, copy => {
+      delete copy.rest;
+      if (nextMode) copy.mode = nextMode;
+      else delete copy.mode;
+    });
+
+    const label = workoutModeById(mode).label;
+    const dayPhrase = this.isToday() ? 'today' : 'this day';
+    this.toast.show(`Switched to ${label} for ${dayPhrase}.`, {
+      label: 'Undo',
+      run: () => {
+        void this.state.mutateDay(d.date, copy => {
+          if (prevMode) copy.mode = prevMode;
+          else delete copy.mode;
+          if (prevRest) copy.rest = true;
+          else delete copy.rest;
+        });
+      },
+    });
+  }
+
   addSelectedMove(): void {
     const id = this.selectedAddId();
     if (!id) return;
@@ -771,28 +869,34 @@ export class TodayPageComponent {
     }
     const id = `custom-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     const scope = this.addScope();
-    const routine = this.state.routineIds();
-    await this.state.updateSettings(prev => ({
-      ...prev,
-      custom: [...(prev.custom || []), { id, name: title, kind: this.newMoveKind() }],
-      routine: scope === 'always' && !routine.includes(id) ? [...routine, id] : prev.routine,
-    }));
+    const split = this.activeGymSplit();
+    const routine = this.state.activeRoutineIds();
+    await this.state.updateSettings(prev => {
+      const next = {
+        ...prev,
+        custom: [...(prev.custom || []), { id, name: title, kind: this.newMoveKind() }],
+      };
+      return scope === 'always' && !routine.includes(id)
+        ? withSplitRoutine(next, split, [...routine, id])
+        : next;
+    });
     this.newMoveName.set('');
     await this.mutateMoveAddedToDay(id, scope, title);
   }
 
   private addMoveToDay(id: string): void {
     const scope = this.addScope();
-    const routine = this.state.routineIds();
+    const split = this.activeGymSplit();
+    const routine = this.state.activeRoutineIds();
     if (scope === 'always' && !routine.includes(id)) {
-      void this.state.updateSettings(prev => ({ ...prev, routine: [...routine, id] }));
+      void this.state.updateSettings(prev => withSplitRoutine(prev, split, [...routine, id]));
     }
     const move = this.state.findMove(id);
     void this.mutateMoveAddedToDay(id, scope, move?.name ?? 'Exercise');
   }
 
   private async mutateMoveAddedToDay(id: string, scope: 'always' | 'today', label: string): Promise<void> {
-    const routine = this.state.routineIds();
+    const routine = this.state.activeRoutineIds();
     await this.state.mutateDay(this.activeDate(), copy => {
       const gym = this.state.ensureGym(copy);
       const unskip = () => {

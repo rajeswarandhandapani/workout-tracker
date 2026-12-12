@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MuscleMapComponent } from '../../components/exercise-art.component';
 import { addDays, fromIso, programWeek, weekdayOf } from '../../domain/logic';
 import {
@@ -15,12 +15,16 @@ import {
   SAFETY,
   SCHEDULE,
   SCHEDULE_ORDER,
+  SPLIT_EXERCISES,
+  WORKOUT_MODES,
   alternatesOf,
   gifUrl,
+  moveById,
   target,
   videoUrl,
+  workoutModeById,
 } from '../../domain/plan';
-import type { MoveDef } from '../../domain/models';
+import type { GymSplit, MoveDef } from '../../domain/models';
 import { WorkoutStateService } from '../../services/workout-state.service';
 
 const SHORT_WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
@@ -77,11 +81,33 @@ const SHORT_WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
 
     <section class="card bg-base-100 border border-base-300 shadow-xs" id="plan-gym">
       <div class="card-body p-4 gap-3">
-        <h2 class="text-base font-bold m-0">Full-body gym workout</h2>
+        <div class="flex items-baseline justify-between gap-2 flex-wrap">
+          <h2 class="text-base font-bold m-0">{{ selectedSplitDef().title }}</h2>
+          <span class="text-xs opacity-70">{{ selectedSplitDef().time }}</span>
+        </div>
+
+        <div class="mode-switcher mode-switcher-3" role="group" aria-label="Gym workout split">
+          @for (sp of gymSplitDefs; track sp.id) {
+            <button
+              type="button"
+              class="mode-pill mode-gym"
+              [attr.data-plan-split]="sp.id"
+              [attr.aria-pressed]="'' + (selectedSplit() === sp.id)"
+              (click)="selectedSplit.set(sp.id)"
+            >
+              <span class="mode-pill-label">{{ sp.label }}</span>
+            </button>
+          }
+        </div>
+
+        <p class="text-xs opacity-75 m-0">
+          {{ selectedSplitDef().subtitle }}. Switch any day between Cardio, Full body, Upper body, or Lower body on Today.
+        </p>
+
         <div class="overflow-x-auto">
           <table class="table table-xs w-full">
             <tbody>
-              @for (e of exercises; track e.id) {
+              @for (e of selectedSplitExercises(); track e.id) {
                 <tr>
                   <th scope="row" class="font-semibold align-top">{{ e.name }}</th>
                   <td class="opacity-80">
@@ -236,6 +262,16 @@ export class PlanPageComponent {
 
   readonly phases = PHASES;
   readonly exercises = EXERCISES;
+  readonly selectedSplit = signal<GymSplit>('full-body');
+  readonly gymSplitDefs = WORKOUT_MODES.filter(
+    (m): m is typeof WORKOUT_MODES[number] & { id: GymSplit } => m.kind === 'gym',
+  );
+  readonly selectedSplitDef = computed(() => workoutModeById(this.selectedSplit()));
+  readonly selectedSplitExercises = computed<MoveDef[]>(() =>
+    SPLIT_EXERCISES[this.selectedSplit()]
+      .map(id => moveById(id))
+      .filter((m): m is MoveDef => Boolean(m)),
+  );
   readonly gymNotes = GYM_NOTES;
   readonly cardioNotes = CARDIO_NOTES;
   readonly foodNotes = FOOD_NOTES;

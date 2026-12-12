@@ -2,10 +2,12 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { ToastService } from '../kit/toast.service';
 import {
   DEFAULT_REMINDER,
+  activeGymSplitFor,
   isEmptyDay,
   localToday,
   mondayOf,
   parseBackup,
+  routineIdsForSplit,
   weekSummary,
 } from '../domain/logic';
 import {
@@ -17,7 +19,9 @@ import {
 import type {
   CustomMoveDef,
   DayGym,
+  GymSplit,
   MoveDef,
+  SplitRoutines,
   WorkoutDay,
   WorkoutSettings,
 } from '../domain/models';
@@ -35,14 +39,25 @@ export function defaultSettings(): WorkoutSettings {
   };
 }
 
+function cloneSplitRoutines(sr: SplitRoutines | undefined): SplitRoutines | undefined {
+  if (!sr || typeof sr !== 'object') return undefined;
+  const out: SplitRoutines = {};
+  for (const key of ['upper-body', 'lower-body'] as const) {
+    if (Array.isArray(sr[key])) out[key] = [...sr[key]];
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 function mergeSettings(saved: Partial<WorkoutSettings> | undefined): WorkoutSettings {
   const base = defaultSettings();
   if (!saved) return base;
+  const splitRoutines = cloneSplitRoutines(saved.splitRoutines);
   return {
     ...base,
     ...saved,
     custom: Array.isArray(saved.custom) ? [...saved.custom] : [],
     routine: saved.routine === null ? null : Array.isArray(saved.routine) ? [...saved.routine] : null,
+    ...(splitRoutines ? { splitRoutines } : {}),
     reminder: {
       ...base.reminder,
       ...(saved.reminder || {}),
@@ -66,10 +81,9 @@ export class WorkoutStateService {
   readonly lastBackup = signal<string | null>(null);
   readonly lastReminder = signal<string | null>(null);
 
-  readonly routineIds = computed<string[]>(() => {
-    const r = this.settings().routine;
-    return r === null ? EXERCISES.map(e => e.id) : r;
-  });
+  readonly routineIds = computed<string[]>(() =>
+    routineIdsForSplit(this.settings(), 'full-body'),
+  );
 
   readonly allMoves = computed<MoveDef[]>(() => [
     ...MOVES,
@@ -81,7 +95,19 @@ export class WorkoutStateService {
     return this.days()[d] ?? { date: d };
   });
 
+  readonly activeGymSplit = computed<GymSplit>(() =>
+    activeGymSplitFor(this.date(), this.currentDay()),
+  );
+
+  readonly activeRoutineIds = computed<string[]>(() =>
+    routineIdsForSplit(this.settings(), this.activeGymSplit()),
+  );
+
   readonly activeWeekSummary = computed(() => weekSummary(this.days(), mondayOf(this.date())));
+
+  routineIdsFor(split: GymSplit): string[] {
+    return routineIdsForSplit(this.settings(), split);
+  }
 
   async init(): Promise<void> {
     await this.loadAll();

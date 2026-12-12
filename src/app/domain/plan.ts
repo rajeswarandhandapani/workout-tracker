@@ -5,8 +5,10 @@ import type {
   CardioType,
   CustomKind,
   CustomMoveDef,
+  DayMode,
   EffortId,
   FamilyDef,
+  GymSplit,
   MoveDef,
   RoutineDef,
 } from './models';
@@ -23,6 +25,73 @@ export interface ScheduleSlot {
   optional?: boolean;
   minutes?: number;
 }
+
+export interface WorkoutModeDef {
+  id: DayMode;
+  label: string;
+  shortLabel: string;
+  kind: 'cardio' | 'gym';
+  title: string;
+  time: string;
+  subtitle: string;
+  minutes?: number;
+  exercises?: readonly string[];
+}
+
+export const GYM_SPLITS: readonly GymSplit[] = ['full-body', 'upper-body', 'lower-body'];
+export const DAY_MODES: readonly DayMode[] = ['cardio', 'full-body', 'upper-body', 'lower-body'];
+
+export const SPLIT_EXERCISES: Record<GymSplit, readonly string[]> = {
+  'full-body': ['chest-press', 'leg-press', 'lat-pulldown', 'leg-curl', 'seated-row', 'plank'],
+  'upper-body': ['chest-press', 'lat-pulldown', 'seated-row', 'shoulder-press', 'plank'],
+  'lower-body': ['leg-press', 'leg-curl', 'back-extension', 'leg-press-calf', 'plank'],
+};
+
+export const WORKOUT_MODES: readonly WorkoutModeDef[] = [
+  {
+    id: 'cardio',
+    label: 'Cardio',
+    shortLabel: 'Cardio',
+    kind: 'cardio',
+    title: 'Brisk walk or cycling',
+    time: '20–30 min',
+    subtitle: 'Moderate heart rate · talk test',
+    minutes: 20,
+  },
+  {
+    id: 'full-body',
+    label: 'Full body',
+    shortLabel: 'Full',
+    kind: 'gym',
+    title: 'Full-body machine workout',
+    time: '30–40 min',
+    subtitle: 'Push, pull, legs and core',
+    exercises: SPLIT_EXERCISES['full-body'],
+  },
+  {
+    id: 'upper-body',
+    label: 'Upper body',
+    shortLabel: 'Upper',
+    kind: 'gym',
+    title: 'Upper-body workout',
+    time: '25–30 min',
+    subtitle: 'Chest, back, shoulders and core',
+    exercises: SPLIT_EXERCISES['upper-body'],
+  },
+  {
+    id: 'lower-body',
+    label: 'Lower body',
+    shortLabel: 'Lower',
+    kind: 'gym',
+    title: 'Lower-body workout',
+    time: '25–30 min',
+    subtitle: 'Legs, glutes, calves and core',
+    exercises: SPLIT_EXERCISES['lower-body'],
+  },
+];
+
+export const workoutModeById = (id: DayMode): WorkoutModeDef =>
+  WORKOUT_MODES.find(m => m.id === id) ?? WORKOUT_MODES[1];
 
 const GYM: ScheduleSlot = { kind: 'gym', title: 'Full-body machine workout', time: '30–40 min' };
 const CARDIO: ScheduleSlot = { kind: 'cardio', title: 'Brisk walk or cycling', time: '20–25 min to start', minutes: 20 };

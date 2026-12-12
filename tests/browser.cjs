@@ -200,6 +200,58 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
     ['Chest press machine', 'Leg press machine', 'Lat pulldown machine', 'Seated leg curl machine', 'Seated row machine', 'Plank'],
   );
 
+  // Per-day mode switcher: switch between Upper body, Lower body, Cardio (with reload persistence), and back to Full body.
+  const modeBtn = m => page.locator(`[data-testid="mode-switcher"] [data-mode="${m}"]`);
+  assert.equal(await modeBtn('full-body').getAttribute('aria-pressed'), 'true');
+  await waitText(testId(page, 'plan-caption'), 'Planned today');
+
+  await modeBtn('upper-body').click();
+  await waitText(testId(page, 'plan-title'), 'Upper-body workout');
+  assert.equal(await modeBtn('upper-body').getAttribute('aria-pressed'), 'true');
+  await waitText(testId(page, 'plan-caption'), 'Switched · planned: Full body');
+  await waitText(testId(page, 'gym-title'), 'Upper-body workout');
+  assert.deepEqual(
+    await page.locator('.exercise-tile').evaluateAll(els => els.map(e => e.getAttribute('data-exercise'))),
+    ['chest-press', 'lat-pulldown', 'seated-row', 'shoulder-press', 'plank'],
+  );
+  await waitText(testId(page, 'set-count'), '0 of 10 sets');
+  await testId(page, 'home-workout-btn').click();
+  await page.locator('#toast', { hasText: 'home bodyweight swaps' }).waitFor();
+  assert.deepEqual(
+    await page.locator('.exercise-tile .tile-name').allTextContents(),
+    ['Push-up', 'Floor lat pulldown', 'Prone floor row', 'Pike push-up', 'Plank'],
+  );
+  await testId(page, 'gym-workout-btn').click();
+  await page.locator('#toast', { hasText: 'planned gym exercises' }).waitFor();
+  await noOverflow(page, 'Today in upper-body mode');
+
+  await modeBtn('lower-body').click();
+  await waitText(testId(page, 'plan-title'), 'Lower-body workout');
+  assert.equal(await modeBtn('lower-body').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(
+    await page.locator('.exercise-tile').evaluateAll(els => els.map(e => e.getAttribute('data-exercise'))),
+    ['leg-press', 'leg-curl', 'back-extension', 'leg-press-calf', 'plank'],
+  );
+  await waitText(testId(page, 'set-count'), '0 of 10 sets');
+
+  await modeBtn('cardio').click();
+  await waitText(testId(page, 'plan-title'), 'Brisk walk or cycling');
+  assert.equal(await modeBtn('cardio').getAttribute('aria-pressed'), 'true');
+  await page.waitForFunction(() => document.querySelectorAll('.exercise-tile').length === 0);
+  assert.ok(await page.getByRole('button', { name: 'Log cardio', exact: true }).isVisible());
+  assert.equal(await page.locator('[data-routine="cardio-pre"]').count(), 1);
+  assert.equal(await page.locator('[data-routine="cardio-post"]').count(), 1);
+  await page.reload();
+  await page.getByRole('heading', { name: 'Today, Nov 11' }).waitFor();
+  await waitText(testId(page, 'plan-title'), 'Brisk walk or cycling');
+  assert.equal(await modeBtn('cardio').getAttribute('aria-pressed'), 'true', 'chosen mode persists across reload');
+  assert.equal(await page.locator('.exercise-tile').count(), 0);
+
+  await modeBtn('full-body').click();
+  await waitText(testId(page, 'plan-caption'), 'Planned today');
+  assert.equal(await modeBtn('full-body').getAttribute('aria-pressed'), 'true');
+  await page.waitForFunction(() => document.querySelectorAll('.exercise-tile').length === 6);
+
   // Opening a tile opens the modal with prev/next navigation, drawings, muscle diagrams, and animation controls.
   await openExercise(page, 'chest-press');
   await waitText(testId(page, 'modal-position'), '1 / 6');
@@ -609,6 +661,13 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await nav(page, 'Plan');
   await page.getByRole('heading', { name: 'Weekly schedule' }).waitFor();
   await noOverflow(page, 'Plan');
+  await page.locator('[data-plan-split="upper-body"]').click();
+  await page.locator('#plan-gym table').getByText('Shoulder press machine').waitFor({ state: 'visible' });
+  await page.locator('[data-plan-split="lower-body"]').click();
+  await page.locator('#plan-gym table').getByText('Back extension (45° bench)').waitFor({ state: 'visible' });
+  await page.locator('#plan-gym table').getByText('Leg press calf raise').waitFor({ state: 'visible' });
+  await page.locator('[data-plan-split="full-body"]').click();
+  await page.locator('#plan-gym table').getByText('Chest press machine').waitFor({ state: 'visible' });
   const planText = await page.locator('main').textContent();
   assert.ok(!/LDL|HDL|triglyceride/i.test(planText), 'lab results stay out of the app');
   assert.ok(!planText.includes('[object'), 'the Plan page shows real content');

@@ -20,6 +20,7 @@ import {
 } from '../../components/exercise-art.component';
 import { hasArt } from '../../domain/art';
 import {
+  activeGymSplitFor,
   dayExerciseIds,
   lastPerformance,
   num,
@@ -28,9 +29,11 @@ import {
   setCountFor,
   setsDone,
   suggestNext,
+  withSplitRoutine,
 } from '../../domain/logic';
 import type {
   EffortId,
+  GymSplit,
   MoveDef,
   SetEntry,
   WorkoutDay,
@@ -384,8 +387,11 @@ export class ExerciseCardComponent {
     return (swappedId ? this.state.findMove(swappedId) : undefined) || s;
   });
 
+  readonly gymSplit = computed<GymSplit>(() => activeGymSplitFor(this.day().date, this.day()));
+  readonly splitRoutineIds = computed<string[]>(() => this.state.routineIdsFor(this.gymSplit()));
+
   readonly swapped = computed(() => this.activeMove().id !== this.slot().id);
-  readonly inRoutine = computed(() => this.state.routineIds().includes(this.slot().id));
+  readonly inRoutine = computed(() => this.splitRoutineIds().includes(this.slot().id));
   readonly focusText = computed(() => {
     const ex = this.activeMove();
     const slot = this.slot();
@@ -428,7 +434,7 @@ export class ExerciseCardComponent {
     const ex = this.activeMove();
     const alts = alternatesOf(slot);
     if (!alts.length) return [];
-    const slotIds = dayExerciseIds(d, this.state.routineIds());
+    const slotIds = dayExerciseIds(d, this.splitRoutineIds());
     const taken = slotIds
       .map(id => this.state.findMove(id))
       .filter((m): m is MoveDef => Boolean(m))
@@ -562,7 +568,8 @@ export class ExerciseCardComponent {
   }
 
   private dayTotalSets(dayCopy: WorkoutDay): number {
-    const slots = dayExerciseIds(dayCopy, this.state.routineIds())
+    const routine = this.state.routineIdsFor(activeGymSplitFor(dayCopy.date, dayCopy));
+    const slots = dayExerciseIds(dayCopy, routine)
       .map(id => this.state.findMove(id))
       .filter((m): m is MoveDef => Boolean(m));
     return slots.reduce((n, slot) => {
@@ -712,11 +719,15 @@ export class ExerciseCardComponent {
     this.prevSyncSig = '';
 
     if (scope === 'always' && this.inRoutine()) {
+      const split = this.gymSplit();
       const prevRoutine = this.state.settings().routine ? [...this.state.settings().routine!] : null;
+      const prevSplits = this.state.settings().splitRoutines
+        ? structuredClone(this.state.settings().splitRoutines)
+        : undefined;
       const prevGym = d.gym ? structuredClone(d.gym) : undefined;
-      const nextRoutine = [...new Set(this.state.routineIds().map(id => (id === slot.id ? move.id : id)))];
+      const nextRoutine = [...new Set(this.splitRoutineIds().map(id => (id === slot.id ? move.id : id)))];
 
-      void this.state.updateSettings(prev => ({ ...prev, routine: nextRoutine }));
+      void this.state.updateSettings(prev => withSplitRoutine(prev, split, nextRoutine));
       void this.state.mutateDay(d.date, copy => {
         const gym = this.state.ensureGym(copy);
         if (move.id !== ex.id) {
@@ -728,11 +739,18 @@ export class ExerciseCardComponent {
       });
       this.slotSwapped.emit(move.id);
 
-      this.toast.show(`${move.name} set for every workout.`, {
+      const splitPhrase =
+        split === 'full-body' ? 'every workout' : `every ${split.replace('-', ' ')} workout`;
+      this.toast.show(`${move.name} set for ${splitPhrase}.`, {
         label: 'Undo',
         run: () => {
           this.prevSyncSig = '';
-          void this.state.updateSettings(prev => ({ ...prev, routine: prevRoutine }));
+          void this.state.updateSettings(prev => {
+            const restored = { ...prev, routine: prevRoutine };
+            if (prevSplits) restored.splitRoutines = prevSplits;
+            else delete restored.splitRoutines;
+            return restored;
+          });
           void this.state.mutateDay(d.date, copy => {
             if (prevGym) copy.gym = prevGym;
             else delete copy.gym;
@@ -766,14 +784,18 @@ export class ExerciseCardComponent {
     const d = this.day();
     const slot = this.slot();
     const ex = this.activeMove();
+    const split = this.gymSplit();
     const prevRoutine = this.state.settings().routine ? [...this.state.settings().routine!] : null;
+    const prevSplits = this.state.settings().splitRoutines
+      ? structuredClone(this.state.settings().splitRoutines)
+      : undefined;
     const prevGym = d.gym ? structuredClone(d.gym) : undefined;
     const wasInRoutine = this.inRoutine();
 
     this.removeOpen.set(false);
     if (scope === 'always') {
-      const filtered = this.state.routineIds().filter(id => id !== slot.id);
-      void this.state.updateSettings(prev => ({ ...prev, routine: filtered }));
+      const filtered = this.splitRoutineIds().filter(id => id !== slot.id);
+      void this.state.updateSettings(prev => withSplitRoutine(prev, split, filtered));
     }
 
     void this.state.mutateDay(d.date, copy => {
@@ -789,13 +811,20 @@ export class ExerciseCardComponent {
     });
     this.slotRemoved.emit();
 
+    const routinePhrase =
+      split === 'full-body' ? 'your routine' : `your ${split.replace('-', ' ')} routine`;
     this.toast.show(
-      scope === 'always' ? `${ex.name} removed from your routine.` : `${ex.name} removed for this day.`,
+      scope === 'always' ? `${ex.name} removed from ${routinePhrase}.` : `${ex.name} removed for this day.`,
       {
         label: 'Undo',
         run: () => {
           this.prevSyncSig = '';
-          void this.state.updateSettings(prev => ({ ...prev, routine: prevRoutine }));
+          void this.state.updateSettings(prev => {
+            const restored = { ...prev, routine: prevRoutine };
+            if (prevSplits) restored.splitRoutines = prevSplits;
+            else delete restored.splitRoutines;
+            return restored;
+          });
           void this.state.mutateDay(d.date, copy => {
             if (prevGym) copy.gym = prevGym;
             else delete copy.gym;

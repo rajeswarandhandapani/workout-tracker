@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DEFAULT_REMINDER, addDays, cleanSettings, exerciseHistory, isEmptyDay, lastCardio, lastPerformance, makeBackup, makeCalendar, mondayOf, moderateMinutes, nextMonday, parseBackup,
-  programRows, programTotals, programWeek, readyToIncrease, reminderDue, reminderFor, setCountFor, setsDone, statusOf, weekSummary, dayExerciseIds, suggestNext,
+  DEFAULT_REMINDER, activeGymSplitFor, addDays, cleanSettings, effectiveModeFor, effectivePlanFor, exerciseHistory, isEmptyDay, lastCardio, lastPerformance, makeBackup, makeCalendar, mondayOf, moderateMinutes, nextMonday, parseBackup,
+  planDone, programRows, programTotals, programWeek, readyToIncrease, reminderDue, reminderFor, routineIdsForSplit, scheduledModeFor, setCountFor, setsDone, statusOf, weekSummary, withSplitRoutine, dayExerciseIds, suggestNext,
 } from '../src/app/domain/logic.ts';
-import { ALL_FAMILIES, EXTRA_FAMILIES, lookupMove, customMove, MAX_SETS, EXERCISES, MOVES, ROUTINES, STEP_IDS, TOTAL_SETS, alternatesOf, familyMembers, gifUrl, homeMoveFor, moveById, sameFamily, target, videoUrl } from '../src/app/domain/plan.ts';
+import { ALL_FAMILIES, DAY_MODES, EXTRA_FAMILIES, GYM_SPLITS, SPLIT_EXERCISES, WORKOUT_MODES, lookupMove, customMove, MAX_SETS, EXERCISES, MOVES, ROUTINES, STEP_IDS, TOTAL_SETS, alternatesOf, familyMembers, gifUrl, homeMoveFor, moveById, sameFamily, target, videoUrl } from '../src/app/domain/plan.ts';
 import { hasAnimation, hasArt } from '../src/app/domain/art.ts';
 import {
   SETTINGS_CHUNK_ID,
@@ -576,4 +576,142 @@ test('sync-merge.ts: chunks days monthly and merges multi-device edits, tombston
   assert.equal(merged.settings.rest, 75);
   assert.equal(merged.settings.step, 10);
   assert.equal(merged.uiPrefs?.theme, 'dim');
+});
+
+test('workout modes cover cardio, full body, upper body, and lower body with valid home swaps', () => {
+  assert.deepEqual(DAY_MODES, ['cardio', 'full-body', 'upper-body', 'lower-body']);
+  assert.deepEqual(WORKOUT_MODES.map(m => m.id), DAY_MODES);
+  for (const split of GYM_SPLITS) {
+    const ids = SPLIT_EXERCISES[split];
+    assert.ok(ids.length >= 4, `${split} has a complete session`);
+    for (const id of ids) {
+      const move = moveById(id);
+      assert.ok(move, `${id} exists`);
+      assert.ok(homeMoveFor(move)?.home, `${id} has a home swap`);
+      assert.ok(hasArt(id), `${id} has art`);
+    }
+  }
+  assert.deepEqual(SPLIT_EXERCISES['upper-body'], ['chest-press', 'lat-pulldown', 'seated-row', 'shoulder-press', 'plank']);
+  assert.deepEqual(SPLIT_EXERCISES['lower-body'], ['leg-press', 'leg-curl', 'back-extension', 'leg-press-calf', 'plank']);
+});
+
+test('per-day mode overrides resolve plan, gym split, completion, reminders, and empty-day checks', () => {
+  // 2026-11-09 Mon (gym), 2026-11-10 Tue (cardio), 2026-11-15 Sun (rest)
+  assert.equal(scheduledModeFor('2026-11-09'), 'full-body');
+  assert.equal(scheduledModeFor('2026-11-10'), 'cardio');
+  assert.equal(scheduledModeFor('2026-11-15'), null);
+
+  assert.equal(effectiveModeFor('2026-11-09', undefined), 'full-body');
+  assert.equal(effectiveModeFor('2026-11-09', { mode: 'upper-body' }), 'upper-body');
+  assert.equal(effectiveModeFor('2026-11-09', { mode: 'upper-body', rest: true }), null);
+
+  assert.equal(activeGymSplitFor('2026-11-10', undefined), 'full-body');
+  assert.equal(activeGymSplitFor('2026-11-10', { mode: 'lower-body' }), 'lower-body');
+  assert.equal(activeGymSplitFor('2026-11-09', { mode: 'cardio' }), 'full-body');
+
+  assert.equal(effectivePlanFor('2026-11-09', { mode: 'cardio' }).kind, 'cardio');
+  assert.equal(effectivePlanFor('2026-11-10', { mode: 'upper-body' }).title, 'Upper-body workout');
+  assert.equal(effectivePlanFor('2026-11-15', { mode: 'lower-body' }).optional, true);
+  assert.equal(effectivePlanFor('2026-11-14', undefined).title, 'Brisk walk, cycle or swim');
+
+  // Switching Monday to cardio requires cardio to mark done and updates reminders.
+  assert.equal(planDone('2026-11-09', { mode: 'cardio' }), false);
+  assert.equal(planDone('2026-11-09', { mode: 'cardio', cardio: [{ id: 'c1', type: 'walk', minutes: 20, hr: null, talk: true }] }), true);
+  assert.equal(reminderFor('2026-11-09', { mode: 'cardio' }).title, 'Cardio day: Brisk walk or cycling');
+  assert.equal(reminderFor('2026-11-10', { mode: 'upper-body' }).title, 'Gym day: Upper-body workout');
+
+  // Switching Tuesday to upper-body requires gym sets to mark done.
+  assert.equal(planDone('2026-11-10', { mode: 'upper-body' }), false);
+  assert.equal(planDone('2026-11-10', { mode: 'upper-body', gym: gym('shoulder-press', [set(40, 12)]) }), true);
+  assert.equal(
+    reminderDue({
+      reminder: { enabled: true, time: '16:00', days: [2] },
+      date: '2026-11-10',
+      nowTime: '16:30',
+      day: { mode: 'upper-body', gym: gym('shoulder-press', [set(40, 12)]) },
+      lastSent: null,
+    }),
+    false,
+  );
+
+  // Mode override alone keeps a day from being pruned as empty.
+  assert.equal(isEmptyDay({ date: '2026-11-09', mode: 'upper-body' }), false);
+  assert.equal(isEmptyDay({ date: '2026-11-09' }), true);
+});
+
+test('per-split routines customize independently and round-trip through backups and cloud sync', () => {
+  const base = normalizeWorkoutSettings({ startDate: '2026-11-09' });
+  const upperCustom = withSplitRoutine(base, 'upper-body', ['chest-press', 'shoulder-press']);
+  const lowerCustom = withSplitRoutine(upperCustom, 'lower-body', ['leg-press', 'back-extension']);
+
+  assert.deepEqual(routineIdsForSplit(lowerCustom, 'full-body'), [...SPLIT_EXERCISES['full-body']]);
+  assert.deepEqual(routineIdsForSplit(lowerCustom, 'upper-body'), ['chest-press', 'shoulder-press']);
+  assert.deepEqual(routineIdsForSplit(lowerCustom, 'lower-body'), ['leg-press', 'back-extension']);
+
+  const backupDays = [
+    { date: '2026-11-09', mode: 'upper-body', gym: gym('shoulder-press', [set(35, 12)]) },
+    { date: '2026-11-10', mode: 'cardio' },
+  ];
+  const parsed = parseBackup(makeBackup(backupDays, lowerCustom, '2026-11-11T00:00:00Z'));
+  assert.deepEqual(parsed.settings.splitRoutines, {
+    'upper-body': ['chest-press', 'shoulder-press'],
+    'lower-body': ['leg-press', 'back-extension'],
+  });
+  assert.equal(parsed.days[0].mode, 'upper-body');
+  assert.equal(parsed.days[1].mode, 'cardio');
+
+  // Invalid modes and unknown exercises in splitRoutines are dropped safely.
+  const dirty = parseBackup(JSON.stringify({
+    app: 'workout-tracker',
+    settings: {
+      splitRoutines: {
+        'upper-body': ['chest-press', 'nonexistent', 'chest-press'],
+        'lower-body': [],
+        'full-body': ['plank'],
+      },
+    },
+    days: [
+      { date: '2026-11-09', mode: 'yoga', note: 'keep note' },
+      { date: '2026-11-10', mode: 'lower-body' },
+    ],
+  }));
+  assert.deepEqual(dirty.settings.splitRoutines, { 'upper-body': ['chest-press'], 'lower-body': [] });
+  assert.equal(dirty.days[0].mode, undefined);
+  assert.equal(dirty.days[1].mode, 'lower-body');
+
+  // Cloud sync preserves mode and splitRoutines.
+  const merged = mergeWorkoutChunks(
+    {
+      days: [],
+      settings: base,
+      ledger: emptyWorkoutSyncLedger(),
+    },
+    [
+      {
+        chunkId: 'days-2026-11',
+        updatedAt: 500,
+        deleted: false,
+        data: {
+          v: 1,
+          kind: 'days',
+          records: {
+            '2026-11-09': { item: { date: '2026-11-09', mode: 'lower-body' }, _updatedAt: 400 },
+          },
+        },
+      },
+      {
+        chunkId: SETTINGS_CHUNK_ID,
+        updatedAt: 500,
+        deleted: false,
+        data: {
+          v: 1,
+          kind: 'settings',
+          value: lowerCustom,
+          _updatedAt: 400,
+        },
+      },
+    ],
+  );
+  assert.equal(merged.days.find(d => d.date === '2026-11-09')?.mode, 'lower-body');
+  assert.deepEqual(merged.settings.splitRoutines, lowerCustom.splitRoutines);
 });

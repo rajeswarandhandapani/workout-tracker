@@ -125,6 +125,85 @@
   color: var(--color-success);
 }
 
+/* Per-day workout mode segmented switcher */
+.mode-switcher {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 0.75rem;
+  background: var(--color-base-200);
+}
+
+.mode-switcher.mode-switcher-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.mode-pill {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 6px 4px;
+  border-radius: 0.55rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: color-mix(in oklab, var(--color-base-content) 76%, transparent);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease, border-color .15s ease;
+}
+
+.mode-pill:hover {
+  background: color-mix(in oklab, var(--color-base-100) 65%, transparent);
+  color: var(--color-base-content);
+}
+
+.mode-pill:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.mode-pill.mode-cardio[aria-pressed=true] {
+  background: var(--wt-cardio);
+  color: var(--wt-on-cardio);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}
+
+.mode-pill.mode-gym[aria-pressed=true] {
+  background: var(--wt-gym);
+  color: var(--wt-on-gym);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}
+
+.mode-pill-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mode-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.5;
+}
+
+@media (max-width: 360px) {
+  .mode-pill {
+    font-size: 0.7rem;
+    padding: 6px 2px;
+  }
+}
+
 /* Gym workout square tile grid */
 .exercise-grid {
   display: grid;

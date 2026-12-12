@@ -1,7 +1,6 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
 import { ToastService } from '../kit/toast.service';
-import { localToday, reminderDue, reminderFor, weekdayOf } from '../domain/logic';
-import { SCHEDULE } from '../domain/plan';
+import { effectivePlanFor, localToday, reminderDue, reminderFor } from '../domain/logic';
 import { WorkoutStateService } from './workout-state.service';
 import { WorkoutStoreService } from './workout-store.service';
 
@@ -61,7 +60,8 @@ export class ReminderService {
   }
 
   async show(date: string, { test = false }: { test?: boolean } = {}): Promise<void> {
-    const info = reminderFor(date);
+    const day = this.state.days()[date];
+    const info = reminderFor(date, day);
     let shown = false;
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       try {
@@ -86,7 +86,7 @@ export class ReminderService {
     this.toast.show(
       test && shown
         ? `Reminder sent: ${info.title}`
-        : `${info.title} (${SCHEDULE[weekdayOf(date)].time})`,
+        : `${info.title} (${effectivePlanFor(date, day).time})`,
     );
   }
 }

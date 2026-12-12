@@ -3,6 +3,9 @@ export type CardioType = 'walk' | 'cycle' | 'swim' | 'run' | 'gentle';
 export type CustomKind = 'weight' | 'reps' | 'time';
 export type MoveUnit = 'reps' | 'sec';
 export type DayStatus = 'gym' | 'cardio' | 'both' | 'rest' | 'missed' | 'future' | 'open';
+export type GymSplit = 'full-body' | 'upper-body' | 'lower-body';
+export type DayMode = 'cardio' | GymSplit;
+export type SplitRoutines = Partial<Record<Exclude<GymSplit, 'full-body'>, string[]>>;
 
 export interface SetEntry {
   weight: number | null;
@@ -29,6 +32,7 @@ export interface CardioEntry {
 
 export interface WorkoutDay {
   date: string;
+  mode?: DayMode;
   gym?: DayGym;
   steps?: Record<string, boolean>;
   cardio?: CardioEntry[];
@@ -54,6 +58,7 @@ export interface WorkoutSettings {
   beep: boolean;
   step: number;
   routine: string[] | null;
+  splitRoutines?: SplitRoutines;
   custom: CustomMoveDef[];
   reminder: ReminderSettings;
 }

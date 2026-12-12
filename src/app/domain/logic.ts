@@ -18,14 +18,17 @@ import type {
   CustomKind,
   CustomMoveDef,
   DayGym,
+  DayMode,
   DayStatus,
   EffortId,
   ExerciseHistoryPoint,
+  GymSplit,
   LastPerformance,
   MoveDef,
   NextSuggestion,
   ReminderSettings,
   SetEntry,
+  SplitRoutines,
   WeekRow,
   WorkoutDay,
   WorkoutSettings,
@@ -34,17 +37,94 @@ import {
   CARDIO_GOAL,
   CARDIO_TYPES,
   CUSTOM_KINDS,
+  DAY_MODES,
   EFFORTS,
   MAX_SETS,
   SCHEDULE,
+  SPLIT_EXERCISES,
   STEP_IDS,
   WEEKS,
   WEIGHT_STEPS,
+  type ScheduleSlot,
   lookupMove,
   sameFamily,
+  workoutModeById,
 } from './plan';
 
 export { addDays, daysBetween, fromIso, localToday, mondayOf, nextMonday, toIso, weekDates, weekdayOf };
+
+export const isDayMode = (val: unknown): val is DayMode =>
+  typeof val === 'string' && (DAY_MODES as readonly string[]).includes(val);
+
+export const isGymMode = (mode: DayMode | null | undefined): mode is GymSplit =>
+  mode === 'full-body' || mode === 'upper-body' || mode === 'lower-body';
+
+/** The default workout mode for a calendar date from the weekly schedule (null on rest days). */
+export function scheduledModeFor(date: string): DayMode | null {
+  const kind = SCHEDULE[weekdayOf(date)].kind;
+  if (kind === 'gym') return 'full-body';
+  if (kind === 'cardio') return 'cardio';
+  return null;
+}
+
+/** Active workout mode for a day, respecting rest days and per-day mode overrides. */
+export function effectiveModeFor(date: string, day: Partial<WorkoutDay> | undefined): DayMode | null {
+  if (day?.rest) return null;
+  if (isDayMode(day?.mode)) return day.mode;
+  return scheduledModeFor(date);
+}
+
+/** Which gym split applies when showing or editing exercises on this day. */
+export function activeGymSplitFor(date: string, day: Partial<WorkoutDay> | undefined): GymSplit {
+  if (isGymMode(day?.mode)) return day.mode;
+  return 'full-body';
+}
+
+/** Effective plan slot for a day, preserving weekly schedule copy unless overridden to another mode. */
+export function effectivePlanFor(date: string, day: Partial<WorkoutDay> | undefined): ScheduleSlot {
+  const base = SCHEDULE[weekdayOf(date)];
+  if (day?.rest || !isDayMode(day?.mode) || day.mode === scheduledModeFor(date)) return base;
+  const def = workoutModeById(day.mode);
+  return {
+    kind: def.kind,
+    title: def.title,
+    time: def.time,
+    ...(base.optional ? { optional: true } : {}),
+    ...(def.minutes != null ? { minutes: def.minutes } : base.minutes != null ? { minutes: base.minutes } : {}),
+  };
+}
+
+/** Routine exercise IDs for a given gym split, falling back to that split's built-in preset. */
+export function routineIdsForSplit(
+  settings: Partial<WorkoutSettings> | undefined,
+  split: GymSplit,
+): string[] {
+  if (split === 'full-body') {
+    return settings?.routine === null || settings?.routine === undefined
+      ? [...SPLIT_EXERCISES['full-body']]
+      : [...settings.routine];
+  }
+  const saved = settings?.splitRoutines?.[split];
+  return Array.isArray(saved) ? [...saved] : [...SPLIT_EXERCISES[split]];
+}
+
+/** Returns updated settings with a customized routine saved for the given gym split. */
+export function withSplitRoutine(
+  settings: WorkoutSettings,
+  split: GymSplit,
+  ids: string[],
+): WorkoutSettings {
+  if (split === 'full-body') {
+    return { ...settings, routine: [...ids] };
+  }
+  return {
+    ...settings,
+    splitRoutines: {
+      ...(settings.splitRoutines || {}),
+      [split]: [...ids],
+    },
+  };
+}
 
 /** Week 1 is the Monday-to-Sunday week holding the start date. Earlier dates give 0 or less. */
 export const programWeek = (iso: string, start: string): number =>
@@ -83,6 +163,7 @@ export function dayExerciseIds(day: Partial<WorkoutDay> | undefined, routine: st
 }
 
 export const isEmptyDay = (day: Partial<WorkoutDay> | undefined): boolean =>
+  !day?.mode &&
   !setsDone(day) &&
   !Object.keys(day?.gym?.swaps || {}).length &&
   !Object.keys(day?.steps || {}).length &&
@@ -291,16 +372,19 @@ export const DEFAULT_REMINDER: ReminderSettings = {
 const KIND_LABEL: Record<string, string> = { gym: 'Gym day', cardio: 'Cardio day', rest: 'Rest day' };
 
 export function planDone(date: string, day: Partial<WorkoutDay> | undefined): boolean {
-  const plan = SCHEDULE[weekdayOf(date)];
+  const plan = effectivePlanFor(date, day);
   return Boolean(
     (plan.kind === 'gym' && setsDone(day) > 0) ||
       (plan.kind === 'cardio' && cardioOf(day).length > 0) ||
-      (plan.kind === 'rest' && (day?.rest || cardioOf(day).length > 0)),
+      (plan.kind === 'rest' && (day?.rest || cardioOf(day).length > 0 || setsDone(day) > 0)),
   );
 }
 
-export function reminderFor(date: string): { kind: string; title: string; body: string } {
-  const plan = SCHEDULE[weekdayOf(date)];
+export function reminderFor(
+  date: string,
+  day?: Partial<WorkoutDay>,
+): { kind: string; title: string; body: string } {
+  const plan = effectivePlanFor(date, day);
   const label = KIND_LABEL[plan.kind] || 'Workout';
   return {
     kind: plan.kind,
@@ -378,6 +462,7 @@ function cleanSet(s: unknown): SetEntry {
 
 function cleanDay(rawObj: Record<string, unknown>, known: (id: string) => unknown): WorkoutDay {
   const day: WorkoutDay = { date: String(rawObj['date']) };
+  if (isDayMode(rawObj['mode'])) day.mode = rawObj['mode'];
   const rawGym = rawObj['gym'];
   if (rawGym && typeof rawGym === 'object' && !Array.isArray(rawGym)) {
     const g = rawGym as Record<string, unknown>;
@@ -479,6 +564,19 @@ export function cleanSettings(raw: unknown): Partial<WorkoutSettings> {
     out.routine = [...new Set(r['routine'])].filter(
       (id): id is string => typeof id === 'string' && Boolean(lookupMove(custom, id)),
     );
+  }
+  const rawSplits = r['splitRoutines'];
+  if (rawSplits && typeof rawSplits === 'object' && !Array.isArray(rawSplits)) {
+    const sr = rawSplits as Record<string, unknown>;
+    const splitRoutines: SplitRoutines = {};
+    for (const key of ['upper-body', 'lower-body'] as const) {
+      if (Array.isArray(sr[key])) {
+        splitRoutines[key] = [...new Set(sr[key])].filter(
+          (id): id is string => typeof id === 'string' && Boolean(lookupMove(custom, id)),
+        );
+      }
+    }
+    if (Object.keys(splitRoutines).length) out.splitRoutines = splitRoutines;
   }
   const sd = typeof r['startDate'] === 'string' ? r['startDate'] : '';
   if (ISO.test(sd)) out.startDate = sd;

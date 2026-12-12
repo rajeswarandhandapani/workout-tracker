@@ -9,7 +9,7 @@ import {
   weekDates,
 } from '../../domain/logic';
 import type { ExerciseHistoryPoint, MoveDef } from '../../domain/models';
-import { CARDIO_GOAL, EXERCISES, GYM_PER_WEEK, WEEKS } from '../../domain/plan';
+import { CARDIO_GOAL, EXERCISES, GYM_PER_WEEK, GYM_SPLITS, WEEKS } from '../../domain/plan';
 import { WorkoutStateService } from '../../services/workout-state.service';
 import { ExerciseLineChartComponent } from './exercise-line-chart.component';
 import { WeeklyBarsChartComponent } from './weekly-bars-chart.component';
@@ -208,9 +208,11 @@ export class ProgressPageComponent {
   readonly exerciseOptions = computed<MoveDef[]>(() => {
     const days = this.state.days();
     const map = new Map<string, MoveDef>();
-    for (const id of this.state.routineIds()) {
-      const m = this.state.findMove(id);
-      if (m) map.set(m.id, m);
+    for (const split of GYM_SPLITS) {
+      for (const id of this.state.routineIdsFor(split)) {
+        const m = this.state.findMove(id);
+        if (m) map.set(m.id, m);
+      }
     }
     const cur = this.activeExercise();
     map.set(cur.id, cur);

@@ -69,7 +69,13 @@ export class DayCellComponent {
   });
 
   readonly dayNumber = computed(() => Number(this.iso().slice(8)));
-  readonly ariaLabel = computed(() => `${dayName(this.iso())}: ${STATUS_WORD[this.status()]}`);
+  readonly ariaLabel = computed(() => {
+    const st = this.status();
+    const day = this.state.days()[this.iso()];
+    if (st === 'gym' && day?.mode === 'upper-body') return `${dayName(this.iso())}: upper-body workout`;
+    if (st === 'gym' && day?.mode === 'lower-body') return `${dayName(this.iso())}: lower-body workout`;
+    return `${dayName(this.iso())}: ${STATUS_WORD[st]}`;
+  });
 
   pick(): void {
     this.state.openDate(this.iso());
