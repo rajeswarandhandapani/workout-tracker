@@ -360,7 +360,9 @@ export class DataPageComponent {
     const calStart = for2027
       ? s.startDate && is2027Plan(s.startDate)
         ? s.startDate
-        : PLAN_2027_START
+        : is2027Plan(today)
+          ? today
+          : PLAN_2027_START
       : s.startDate;
     downloadFile(
       'workout-reminders.ics',

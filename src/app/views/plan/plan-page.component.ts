@@ -23,6 +23,7 @@ import {
   alternatesOf,
   blockOfDate,
   gifUrl,
+  is2027Plan,
   moveById,
   plannedSetsFor,
   target,
@@ -335,7 +336,12 @@ export class PlanPageComponent {
   ).map(([key, label]) => ({ key, label, steps: ROUTINES[key].steps }));
 
   readonly todayWeekday = computed(() => weekdayOf(this.state.today()));
-  readonly activeQuarter = computed(() => blockOfDate(this.state.today())?.quarter ?? 0);
+  readonly activeQuarter = computed(() => {
+    const today = this.state.today();
+    const block = blockOfDate(today);
+    if (block) return block.quarter;
+    return is2027Plan(today) && today < '2027-01-01' ? 1 : 0;
+  });
 
   vUrl(item: MoveDef): string {
     return videoUrl(item);

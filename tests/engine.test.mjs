@@ -716,8 +716,9 @@ test('per-split routines customize independently and round-trip through backups 
   assert.deepEqual(merged.settings.splitRoutines, lowerCustom.splitRoutines);
 });
 
-test('2027 schedule cutover preserves 2026 behavior and applies Mon/Thu/Sat splits with 150 min/wk cardio', () => {
-  assert.equal(is2027Plan('2026-12-31'), false);
+test('2027 schedule cutover preserves earlier 2026 logs and activates Dec 23, 2026 with Mon/Thu/Sat splits and 150 min/wk cardio', () => {
+  assert.equal(is2027Plan('2026-12-22'), false);
+  assert.equal(is2027Plan('2026-12-23'), true);
   assert.equal(is2027Plan(PLAN_2027_START), true);
   assert.equal(SCHEDULE_2027.length, 7);
   assert.equal(BLOCKS_2027.length, 4);
@@ -736,12 +737,17 @@ test('2027 schedule cutover preserves 2026 behavior and applies Mon/Thu/Sat spli
     assert.ok(gap >= 2, `gym gap ${gap} days must be >= 2`);
   }
 
-  // Pre-2027 dates keep legacy schedule.
-  assert.equal(scheduledModeFor('2026-12-28'), 'full-body'); // Mon
-  assert.equal(scheduledModeFor('2026-12-30'), 'full-body'); // Wed
-  assert.equal(scheduledModeFor('2026-12-31'), 'cardio'); // Thu
+  // Pre-cutover dates (<= 2026-12-22) keep legacy schedule.
+  assert.equal(scheduledModeFor('2026-12-21'), 'full-body'); // Mon
+  assert.equal(scheduledModeFor('2026-12-22'), 'cardio'); // Tue
 
-  // 2027 dates apply Mon Upper+20m, Tue Cardio 45m, Wed Flex, Thu Lower+20m, Fri Flex, Sat Full+20m, Sun Cardio 45m.
+  // Post-cutover dates (>= 2026-12-23) apply Mon Upper+20m, Tue Cardio 45m, Wed Flex, Thu Lower+20m, Fri Flex, Sat Full+20m, Sun Cardio 45m.
+  assert.equal(scheduledModeFor('2026-12-23'), null); // Wed Flex
+  assert.equal(scheduledModeFor('2026-12-24'), 'lower-body'); // Thu Lower
+  assert.equal(scheduledModeFor('2026-12-25'), null); // Fri Flex
+  assert.equal(scheduledModeFor('2026-12-26'), 'full-body'); // Sat Full
+  assert.equal(scheduledModeFor('2026-12-27'), 'cardio'); // Sun Cardio
+  assert.equal(scheduledModeFor('2026-12-28'), 'upper-body'); // Mon Upper
   assert.equal(scheduledModeFor('2027-01-01'), null); // Fri Flex
   assert.equal(scheduledModeFor('2027-01-02'), 'full-body'); // Sat Full
   assert.equal(scheduledModeFor('2027-01-03'), 'cardio'); // Sun Cardio
@@ -764,7 +770,7 @@ test('2027 schedule cutover preserves 2026 behavior and applies Mon/Thu/Sat spli
   assert.equal(scheduleForDate('2027-01-06', 3).optional, true);
   assert.equal(scheduleForDate('2027-01-01', 5).optional, true);
 
-  // Wed and Fri are never missed in 2027; Mon/Tue/Thu/Sat/Sun are planned.
+  // Wed and Fri are never missed after cutover; Mon/Tue/Thu/Sat/Sun are planned.
   const ctx2027 = { today: '2027-01-12', start: '2026-11-09' };
   assert.equal(statusOf(undefined, '2027-01-06', ctx2027), 'open'); // Wed optional
   assert.equal(statusOf(undefined, '2027-01-01', ctx2027), 'open'); // Fri optional
@@ -772,11 +778,12 @@ test('2027 schedule cutover preserves 2026 behavior and applies Mon/Thu/Sat spli
   assert.equal(statusOf(undefined, '2027-01-02', ctx2027), 'missed'); // Sat Full
   assert.equal(statusOf(undefined, '2027-01-03', ctx2027), 'missed'); // Sun Cardio
 
-  // Main lifts target 3 sets starting Jan 1, 2027; new accessories stay at 2 sets; pre-2027 stays 2.
+  // Main lifts target 3 sets starting Dec 23, 2026; new accessories stay at 2 sets; pre-cutover stays 2.
   const chest = moveById('chest-press');
   const goblet = moveById('goblet-squat');
   const shoulder = moveById('shoulder-press');
-  assert.equal(plannedSetsFor(chest, '2026-12-31'), 2);
+  assert.equal(plannedSetsFor(chest, '2026-12-22'), 2);
+  assert.equal(plannedSetsFor(chest, '2026-12-23'), 3);
   assert.equal(plannedSetsFor(chest, '2027-01-01'), 3);
   assert.equal(plannedSetsFor(goblet, '2027-01-04'), 3);
   assert.equal(plannedSetsFor(PLANK, '2027-01-04'), 3);
@@ -784,13 +791,14 @@ test('2027 schedule cutover preserves 2026 behavior and applies Mon/Thu/Sat spli
   assert.equal(plannedSetsFor(moveById('back-extension'), '2027-01-07'), 2);
   assert.equal(plannedSetsFor(moveById('leg-press-calf'), '2027-01-07'), 2);
   assert.equal(setCountFor({ date: '2027-01-04' }, chest, null), 3);
-  assert.equal(setCountFor({ date: '2026-12-31' }, chest, null), 2);
+  assert.equal(setCountFor({ date: '2026-12-22' }, chest, null), 2);
   assert.equal(suggestNext(chest, rated('good', [80, 12], [80, 12]), { week: 5, step: 5, date: '2027-01-04' }).action, 'hold');
   assert.equal(suggestNext(chest, rated('good', [80, 12], [80, 12], [80, 12]), { week: 5, step: 5, date: '2027-01-04' }).action, 'increase');
 });
 
 test('2027 cardio goal ramp, holiday floors, 85% consistency goal, quarterly partition, monthly rows, and return-from-break helper', () => {
-  assert.equal(cardioGoalForWeek('2026-12-21', '2026-12-27'), 150);
+  assert.equal(cardioGoalForWeek('2026-12-14', '2026-12-20'), 150);
+  assert.equal(weekCardioGoal('2026-12-21'), 100); // ends 2026-12-27 (early start week)
   assert.equal(weekCardioGoal('2026-12-28'), 100); // ends 2027-01-03
   assert.equal(weekCardioGoal('2027-01-25'), 100); // ends 2027-01-31
   assert.equal(weekCardioGoal('2027-02-01'), 125); // ends 2027-02-07

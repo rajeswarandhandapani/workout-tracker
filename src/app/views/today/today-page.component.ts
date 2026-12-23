@@ -556,6 +556,9 @@ export class TodayPageComponent {
     if (!startDate) return '';
     if (is2027Plan(d)) {
       const b = blockOfDate(d);
+      if (!b && d < '2027-01-01') {
+        return '2027 plan · Early start · Build & balance';
+      }
       const yr = d.slice(0, 4);
       const wk = yearWeekNumber(d);
       return b ? `${yr} · ${b.label} · Week ${wk} · ${b.title}` : `${yr} · Week ${wk}`;

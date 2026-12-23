@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { DayCellComponent } from '../../components/day-cell.component';
 import { dayLetter, shortDate } from '../../kit/dates';
 import {
+  addDays,
   exerciseHistory,
   programRows,
   programTotals,
@@ -11,7 +12,6 @@ import {
   yearMonthRows,
   yearQuarter,
   yearRows,
-  yearWeekNumber,
 } from '../../domain/logic';
 import type { ExerciseHistoryPoint, MoveDef, QuarterId, WeekRow } from '../../domain/models';
 import {
@@ -22,7 +22,6 @@ import {
   GYM_SPLITS,
   WEEKS,
   consistencyGoal,
-  is2027Plan,
 } from '../../domain/plan';
 import { WorkoutStateService } from '../../services/workout-state.service';
 import { ExerciseLineChartComponent } from './exercise-line-chart.component';
@@ -215,6 +214,9 @@ const PERIOD_TABS: ReadonlyArray<{ id: ProgressPeriod; label: string }> = [
                 <i class="cell mini" data-s="cardio">C</i>Cardio
               </span>
               <span class="inline-flex items-center gap-1.5">
+                <i class="cell mini" data-s="both"><span class="g">G</span><span class="c">C</span></i>Both
+              </span>
+              <span class="inline-flex items-center gap-1.5">
                 <i class="cell mini" data-s="rest">R</i>Rest
               </span>
               <span class="inline-flex items-center gap-1.5">
@@ -348,10 +350,10 @@ export class ProgressPageComponent {
   readonly periodTabs = PERIOD_TABS;
 
   readonly period = signal<ProgressPeriod>(
-    is2027Plan(this.state.today()) ? (`Q${yearQuarter(this.state.today())}` as ProgressPeriod) : '2026',
+    this.state.today() >= '2027-01-01' ? (`Q${yearQuarter(this.state.today())}` as ProgressPeriod) : '2026',
   );
   readonly exerciseScope = signal<'all' | '2027'>(
-    is2027Plan(this.state.today()) ? '2027' : 'all',
+    this.state.today() >= '2027-01-01' ? '2027' : 'all',
   );
 
   readonly activeQuarter = computed<QuarterId | null>(() => {
@@ -377,11 +379,7 @@ export class ProgressPageComponent {
 
   readonly currentWeek = computed(() => {
     const today = this.state.today();
-    if (this.period() !== '2026') {
-      return today.startsWith('2027-') ? yearWeekNumber(today) : 0;
-    }
-    const start = this.state.settings().startDate;
-    return start ? programWeek(today, start) : 0;
+    return this.rows().find(r => today >= r.monday && today <= addDays(r.monday, 6))?.week ?? 0;
   });
 
   readonly rows = computed<WeekRow[]>(() => {
@@ -392,8 +390,7 @@ export class ProgressPageComponent {
     if (q) return quarterRows(days, 2027, q);
     const start = this.state.settings().startDate;
     if (!start) return [];
-    const count = Math.max(WEEKS, programWeek(this.state.today(), start));
-    return programRows(days, start, count);
+    return programRows(days, start, WEEKS).slice(0, WEEKS);
   });
 
   readonly monthRows = computed(() => yearMonthRows(this.state.days(), 2027));
@@ -418,7 +415,11 @@ export class ProgressPageComponent {
   readonly is2027Period = computed(() => this.period() !== '2026');
   readonly gymGoalLabel = computed(() => (this.is2027Period() ? 'Gym visits (85%)' : 'Gym visits'));
   readonly goalWeeksLabel = computed(() =>
-    this.is2027Period() ? 'Weeks on target (85%)' : `Weeks at ${CARDIO_GOAL}+ min`,
+    this.is2027Period()
+      ? 'Weeks on target (85%)'
+      : this.hasSteppedGoals()
+        ? 'Weeks on target'
+        : `Weeks at ${CARDIO_GOAL}+ min`,
   );
 
   readonly totals = computed(() => programTotals(this.rows()));

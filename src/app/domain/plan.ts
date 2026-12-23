@@ -19,7 +19,7 @@ export const YEAR_WEEKS = 52;
 export const CARDIO_GOAL = 150;
 export const GYM_PER_WEEK = 3;
 export const HEART_RATE = '91–127 bpm';
-export const PLAN_2027_START = '2027-01-01';
+export const PLAN_2027_START = '2026-12-23';
 export const PLAN_2027_END = '2027-12-31';
 
 export interface ScheduleSlot {
@@ -69,7 +69,7 @@ export const WORKOUT_MODES: readonly WorkoutModeDef[] = [
     shortLabel: 'Full',
     kind: 'gym',
     title: 'Full-body machine workout',
-    time: '30–40 min',
+    time: '35–40 min',
     subtitle: 'Push, pull, legs and core',
     exercises: SPLIT_EXERCISES['full-body'],
   },
@@ -79,7 +79,7 @@ export const WORKOUT_MODES: readonly WorkoutModeDef[] = [
     shortLabel: 'Upper',
     kind: 'gym',
     title: 'Upper-body workout',
-    time: '25–30 min',
+    time: '30–35 min',
     subtitle: 'Chest, back, shoulders and core',
     exercises: SPLIT_EXERCISES['upper-body'],
   },
@@ -89,7 +89,7 @@ export const WORKOUT_MODES: readonly WorkoutModeDef[] = [
     shortLabel: 'Lower',
     kind: 'gym',
     title: 'Lower-body workout',
-    time: '25–30 min',
+    time: '30–35 min',
     subtitle: 'Legs, glutes, calves and core',
     exercises: SPLIT_EXERCISES['lower-body'],
   },
@@ -112,7 +112,7 @@ export const SCHEDULE: ScheduleSlot[] = [
   { kind: 'cardio', title: 'Brisk walk, cycle or swim', time: '30 min, if convenient', minutes: 30, optional: true },
 ];
 
-// 2027 weekly schedule (effective Jan 1, 2027): Mon Upper+20m, Tue Cardio 45m, Wed Flex,
+// 2027 weekly schedule (effective Dec 23, 2026): Mon Upper+20m, Tue Cardio 45m, Wed Flex,
 // Thu Lower+20m, Fri Flex, Sat Full+20m, Sun Cardio 45m (≥48h between gym days, 150 min/wk cardio).
 export const SCHEDULE_2027: ScheduleSlot[] = [
   { kind: 'cardio', defaultMode: 'cardio', title: 'Brisk walk, cycle or swim', time: '45–50 min', minutes: 45 },

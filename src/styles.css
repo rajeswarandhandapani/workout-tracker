@@ -85,6 +85,21 @@
   vertical-align: middle;
 }
 
+.cell.mini .g,
+.cell.mini .c {
+  font-size: .46rem;
+}
+
+.cell.mini .g {
+  top: 8%;
+  left: 10%;
+}
+
+.cell.mini .c {
+  bottom: 8%;
+  right: 10%;
+}
+
 /* Week strip and 12-week calendar */
 .strip {
   display: grid;
