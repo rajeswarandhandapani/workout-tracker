@@ -9,15 +9,20 @@
   --wt-rest: color-mix(in oklab, var(--color-base-content) 18%, var(--color-base-200));
   --wt-empty: var(--color-base-200);
   --wt-art-bg: var(--color-base-200);
-  --wt-art-frame: color-mix(in oklab, var(--color-base-content) 38%, transparent);
+  --wt-art-frame: color-mix(in oklab, var(--color-base-content) 38%, var(--color-base-200));
   --wt-art-tower: var(--color-base-300);
-  --wt-art-plate: color-mix(in oklab, var(--color-base-content) 54%, transparent);
-  --wt-art-pad: color-mix(in oklab, var(--color-base-content) 70%, transparent);
-  --wt-art-lever: color-mix(in oklab, var(--color-base-content) 55%, transparent);
-  --wt-art-cable: color-mix(in oklab, var(--color-base-content) 48%, transparent);
+  --wt-art-plate: color-mix(in oklab, var(--color-base-content) 54%, var(--color-base-200));
+  --wt-art-pad: color-mix(in oklab, var(--color-base-content) 70%, var(--color-base-200));
+  --wt-art-lever: color-mix(in oklab, var(--color-base-content) 55%, var(--color-base-200));
+  --wt-art-cable: color-mix(in oklab, var(--color-base-content) 48%, var(--color-base-200));
   --wt-art-body: var(--color-primary);
   --wt-art-arm: color-mix(in oklab, var(--color-primary) 78%, var(--color-base-content));
   --wt-art-far: color-mix(in oklab, var(--color-primary) 42%, var(--color-base-100));
+  --wt-art-skin: #cf9670;
+  --wt-art-hair: #3b2a22;
+  --wt-art-shorts: #39445a;
+  --wt-art-shoe: #f4f4f2;
+  --wt-art-work: #e5484d;
 }
 
 /* Calendar status colors */
@@ -527,6 +532,23 @@
 .art-body-fill { fill: var(--wt-art-body); }
 .art-body.art-arm { stroke: var(--wt-art-arm); }
 .art-far { stroke: var(--wt-art-far); }
+
+/* Detailed figure: the far-side limbs use the same colors, shaded. */
+.art-skin { fill: var(--wt-art-skin); }
+.art-skin-far { fill: color-mix(in oklab, var(--wt-art-skin) 74%, black); }
+.art-ear { fill: color-mix(in oklab, var(--wt-art-skin) 80%, black); }
+.art-hair { fill: var(--wt-art-hair); }
+.art-shirt { fill: var(--wt-art-body); }
+.art-sleeve { fill: color-mix(in oklab, var(--wt-art-body) 86%, black); }
+.art-sleeve-far { fill: color-mix(in oklab, var(--wt-art-body) 62%, black); }
+.art-shorts { fill: var(--wt-art-shorts); }
+.art-shorts-far { fill: color-mix(in oklab, var(--wt-art-shorts) 70%, black); }
+.art-sock, .art-shoe { fill: var(--wt-art-shoe); }
+.art-shoe { stroke: color-mix(in oklab, var(--wt-art-shorts) 70%, transparent); stroke-width: .8; }
+.art-sock-far, .art-shoe-far { fill: color-mix(in oklab, var(--wt-art-shoe) 68%, black); }
+.art-work { fill: var(--wt-art-work); }
+.art-shine { stroke: rgb(255 255 255 / 28%); }
+
 .art-arrow { stroke: var(--color-base-content); stroke-width: 2.5; }
 .art-label { fill: color-mix(in oklab, var(--color-base-content) 75%, transparent); font-size: 13px; font-weight: 600; }
 

@@ -42,10 +42,14 @@ export interface SolvedPose extends PoseInput {
   an2?: Vec2;
 }
 
+type Muscle = 'chest' | 'shoulders' | 'triceps';
+
 interface SceneDef {
   poses: PoseInput[];
   hold?: boolean;
   arrow?: [Vec2, Vec2];
+  /** Muscles to highlight. Setting this draws the detailed figure instead of the simple one. */
+  works?: Muscle[];
   draw: (p: SolvedPose, t: number) => { back: SvgSpec[]; front: SvgSpec[] };
   extra?: (p: SolvedPose) => SvgSpec[];
 }
@@ -209,6 +213,116 @@ const arm = (p: SolvedPose): SvgSpec[] => [
   ln(p.el, p.ha, 'art-body art-arm', 8.5),
 ];
 
+/* ---------- Detailed figure ---------- */
+
+const r2 = (n: number): number => Math.round(n * 100) / 100;
+const xy = (q: Vec2): string => `${r2(q[0])} ${r2(q[1])}`;
+const path = (d: string, cls: string, attrs: SvgAttrs = {}): SvgSpec => spec('path', { d, class: cls, ...attrs });
+const mid = (a: Vec2, b: Vec2, f: number): Vec2 => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+
+/** A smooth closed outline through every point. */
+function blob(pts: Vec2[]): string {
+  const at = (i: number) => pts[(i + pts.length) % pts.length];
+  const parts = pts.map((a, i) => {
+    const b = at(i + 1);
+    const c1 = add(a, [b[0] - at(i - 1)[0], b[1] - at(i - 1)[1]], 1 / 6);
+    const c2 = add(b, [at(i + 2)[0] - a[0], at(i + 2)[1] - a[1]], -1 / 6);
+    return `C${xy(c1)} ${xy(c2)} ${xy(b)}`;
+  });
+  return `M${xy(pts[0])}${parts.join('')}Z`;
+}
+
+/** A limb with round ends of radius `ra` and `rb`, and muscle bulging on its back and front. */
+function flesh(a: Vec2, b: Vec2, ra: number, rb: number, back = 0, front = 0): string {
+  const n = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const side: Vec2 = [-(b[1] - a[1]) / n, (b[0] - a[0]) / n];
+  const belly = mid(a, b, 0.4);
+  const r = (ra + rb) / 2;
+  return (
+    `M${xy(add(a, side, ra))}Q${xy(add(belly, side, r + back))} ${xy(add(b, side, rb))}` +
+    `A${rb} ${rb} 0 0 0 ${xy(add(b, side, -rb))}` +
+    `Q${xy(add(belly, side, -r - front))} ${xy(add(a, side, -ra))}` +
+    `A${ra} ${ra} 0 0 0 ${xy(add(a, side, ra))}Z`
+  );
+}
+
+function detailedLeg(hip: Vec2, kn: Vec2, an: Vec2, toe: number, far = ''): SvgSpec[] {
+  const d: Vec2 = [Math.cos(rad(toe)), Math.sin(rad(toe))];
+  const at = (x: number, y: number): Vec2 => add(add(an, d, x), [d[1], -d[0]], y);
+  return [
+    path(flesh(kn, an, 5.6, 3.6, 3.4, 0.4), `art-skin${far}`),
+    path(flesh(hip, kn, 8.6, 5.8, 1.5, 2), `art-skin${far}`),
+    path(flesh(hip, mid(hip, kn, 0.62), 9.4, 8, 1, 1.4), `art-shorts${far}`),
+    path(flesh(mid(kn, an, 0.8), an, 4.1, 4), `art-sock${far}`),
+    path(blob([at(-5, 2), at(3, 3), at(8, -0.5), at(14, -2.2), at(15, -5), at(5, -5.4), at(-6, -5.2)]), `art-shoe${far}`),
+  ];
+}
+
+function detailedArm(sh: Vec2, el: Vec2, ha: Vec2, far = ''): SvgSpec[] {
+  return [
+    path(flesh(sh, el, 5.8, 4.2, 1.6, 1.2), `art-skin${far}`),
+    path(flesh(el, ha, 4.4, 2.9, 1.6, 1), `art-skin${far}`),
+    path(flesh(sh, mid(sh, el, 0.5), 7, 5.9, 0.8, 0.6), `art-sleeve${far}`),
+    spec('circle', { cx: r2(ha[0]), cy: r2(ha[1]), r: 4.4, class: `art-skin${far}` }),
+  ];
+}
+
+/** Shifts a joint away from the viewer, so the far limb shows beside the near one. */
+const farOff = (q: Vec2): Vec2 => add(q, [4, -2.5]);
+
+function detailedFigure(p: SolvedPose): SvgSpec[] {
+  const t = (f: number, off: number) => along(p, f, off);
+  const h = (x: number, y: number): Vec2 => add(add(p.head, p.rear, -x), p.up, y);
+  const foot = farOff(p.an);
+  const farLeg = limb(farOff(p.hip), [foot[0], p.an[1]], BODY.thigh, BODY.shin, p.leg ?? -1);
+  return [
+    ...detailedArm(farOff(p.sh), farOff(p.el), farOff(p.ha), '-far'),
+    ...detailedLeg(farOff(p.hip), farLeg.mid, farLeg.end, p.toe ?? 0, '-far'),
+    path(flesh(t(0.98, 0), h(-1, -5), 5.4, 4.6), 'art-skin'),
+    path(
+      blob([t(-0.1, 8), t(0.25, 7), t(0.7, 10), t(0.98, 7), t(1.1, 2), t(1.05, -5), t(0.8, -11.5), t(0.55, -9.5), t(0.25, -8.5), t(-0.1, -8)]),
+      'art-shirt',
+    ),
+    ...detailedLeg(p.hip, p.kn, p.an, p.toe ?? 0),
+    path(
+      blob([h(0, 10.5), h(6, 9), h(8.8, 4.8), h(8.6, 1.8), h(11, -1.4), h(8.9, -3), h(9, -5), h(7.6, -8.6), h(3, -9.2), h(-3, -5), h(-8, -4), h(-9.5, 2), h(-7, 8)]),
+      'art-skin',
+    ),
+    path(
+      blob([h(8, 6.4), h(5.5, 10.6), h(0, 12.2), h(-7, 10), h(-10.8, 3), h(-9, -4.6), h(-5, -4), h(-3.6, 1.4), h(-0.5, 2.6), h(1.6, 6)]),
+      'art-hair',
+    ),
+    spec('circle', { cx: r2(h(-1.8, -0.8)[0]), cy: r2(h(-1.8, -0.8)[1]), r: 2, class: 'art-ear' }),
+    spec('circle', { cx: r2(h(6, 1.4)[0]), cy: r2(h(6, 1.4)[1]), r: 0.95, class: 'art-hair' }),
+  ];
+}
+
+/** Working muscles, glowing more as the effort `t` rises. */
+function muscleGlow(p: SolvedPose, works: Muscle[], t: number, layer: 'torso' | 'arm'): SvgSpec[] {
+  const glow = { 'fill-opacity': r2(0.65 + 0.35 * t) };
+  const q = (f: number, off: number) => along(p, f, off);
+  const out: SvgSpec[] = [];
+  if (layer === 'torso' && works.includes('chest')) {
+    out.push(path(blob([q(1, -2), q(0.96, -7), q(0.8, -11), q(0.58, -9.6), q(0.52, -5), q(0.6, 0), q(0.8, 1)]), 'art-work', glow));
+  }
+  if (layer === 'arm' && works.includes('triceps')) {
+    const n = Math.hypot(p.el[0] - p.sh[0], p.el[1] - p.sh[1]) || 1;
+    const side: Vec2 = [-(p.el[1] - p.sh[1]) / n, (p.el[0] - p.sh[0]) / n];
+    const e = (f: number, off: number) => add(mid(p.sh, p.el, f), side, off);
+    out.push(path(blob([e(0.25, 4.6), e(0.55, 5.4), e(0.95, 3.2), e(0.75, 1.2), e(0.4, 1)]), 'art-work', glow));
+  }
+  if (layer === 'arm' && works.includes('shoulders')) {
+    out.push(path(flesh(add(p.sh, p.up, 1), mid(p.sh, p.el, 0.26), 5.2, 3.4), 'art-work', glow));
+  }
+  return out;
+}
+
+/** A cushion with a soft highlight along its upper face. */
+const cushion = (a: Vec2, b: Vec2, w: number, light: Vec2): SvgSpec[] => [
+  pad(a, b, w),
+  ln(add(a, light, w * 0.26), add(b, light, w * 0.26), 'art-shine', 1.6),
+];
+
 const seat = (x1: number, x2: number, y: number, postX: number): SvgSpec[] => [
   frame([postX, y], [postX, G - 1]),
   pad([x1, y], [x2, y], 12),
@@ -268,26 +382,37 @@ const SCENES: Record<string, SceneDef> = {
   },
   'chest-press': {
     poses: [
-      { hip: [70, 128], lean: -6, hand: [90, 88], foot: [118, 162] },
-      { hip: [70, 128], lean: -6, hand: [113, 86], foot: [118, 162] },
+      { hip: [70, 128], lean: -6, hand: [89, 94], foot: [118, 162] },
+      { hip: [70, 128], lean: -6, hand: [111, 91], foot: [118, 162] },
     ],
-    arrow: [[104, 64], [132, 64]],
+    arrow: [[112, 66], [138, 66]],
+    works: ['chest', 'shoulders', 'triceps'],
     draw: (p, t) => {
-      const s = stack(172, t);
+      const s = stack(186, t, 36);
+      const pivot: Vec2 = [93, 38]; // the same distance from both hand positions, so the arm swings rigidly
+      const swing: Vec2 = [p.ha[0] - pivot[0], p.ha[1] - pivot[1]];
+      const n = Math.hypot(...swing);
+      const crank: Vec2 = [-swing[1] / n, swing[0] / n];
       return {
         back: [
-          floorBar(30, 200),
+          floorBar(30, 212),
           ...s.parts,
-          ...seat(54, 88, 141, 70),
-          frame([42, G - 2], [42, 80], 7),
-          frame([42, 118], [70, 138], 6),
-          backPad(p),
-          lever([150, 158], p.ha, 7),
-          frame([150, 158], [150, G - 2], 8),
-          dot([150, 156], 6, 'art-pulley'),
-          cable(add([150, 158], [p.ha[0] - 150, p.ha[1] - 158], 0.55), [176, 30], [185, 30], s.lid),
+          frame([42, G - 2], [42, 38], 7),
+          frame([42, 38], [199, 38], 7),
+          frame([42, 122], [66, 142], 6),
+          frame([70, 146], [70, G - 2], 7),
+          ...cushion([54, 142], [90, 142], 12, [0, -1]),
+          ...cushion(along(p, 0.1, 13), along(p, 1.02, 13), 12, [-p.rear[0], -p.rear[1]]),
+          cable(add(pivot, crank, -9), [187, 45], [199, 45], s.lid),
+          pulley([187, 45]),
+          lever(farOff(pivot), farOff(p.ha), 4),
         ],
-        front: [grip(add(p.ha, [0, -7]), add(p.ha, [0, 7]))],
+        front: [
+          lever(pivot, p.ha, 6),
+          dot(pivot, 9, 'art-pulley'),
+          dot(pivot, 3.2, 'art-pin'),
+          grip(add(p.ha, [0, -8]), add(p.ha, [0, 8]), 6),
+        ],
       };
     },
   },
@@ -1162,9 +1287,11 @@ export function panelSpecs(
     box(0, 0, 240, 180, 'art-bg', 12),
     ln([8, G], [232, G], 'art-floor', 1.5),
     ...back,
-    ...figure(p),
+    ...(scene.works ? [...detailedFigure(p), ...muscleGlow(p, scene.works, t, 'torso')] : figure(p)),
     ...front,
-    ...arm(p),
+    ...(scene.works
+      ? [...detailedArm(p.sh, p.el, p.ha), ...muscleGlow(p, scene.works, t, 'arm')]
+      : arm(p)),
     ...(scene.extra ? scene.extra(p) : []),
   ];
   if (showArrow && scene.arrow) {
