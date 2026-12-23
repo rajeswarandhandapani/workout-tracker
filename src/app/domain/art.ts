@@ -1226,6 +1226,139 @@ const SCENES: Record<string, SceneDef> = {
     hold: true,
     draw: () => ({ back: [pad([46, 165], [190, 165], 6)], front: [] }),
   },
+  'up-cardio': {
+    poses: [
+      { hip: [110, 96], lean: 6, hand: [146, 86], hand2: [92, 102], foot: [132, 156], foot2: [88, 156], leg2: -1, arm: 1, arm2: 1 },
+      { hip: [110, 94], lean: 6, hand: [146, 86], hand2: [126, 96], foot: [90, 156], foot2: [134, 154], leg2: -1, arm: 1, arm2: 1 },
+    ],
+    arrow: [[70, 148], [44, 148]],
+    draw: () => ({ back: [box(44, 160, 152, 7, 'art-pad-fill', 3), frame([168, 72], [156, 162], 6), frame([142, 82], [170, 72], 6)], front: [] }),
+  },
+  'lp-cardio': {
+    poses: [
+      { hip: [110, 96], lean: 6, hand: [146, 86], hand2: [92, 102], foot: [132, 156], foot2: [88, 156], leg2: -1, arm: 1, arm2: 1 },
+      { hip: [110, 94], lean: 6, hand: [146, 86], hand2: [126, 96], foot: [90, 156], foot2: [134, 154], leg2: -1, arm: 1, arm2: 1 },
+    ],
+    arrow: [[70, 148], [44, 148]],
+    draw: () => ({ back: [box(44, 160, 152, 7, 'art-pad-fill', 3), frame([168, 72], [156, 162], 6), frame([142, 82], [170, 72], 6)], front: [] }),
+  },
+  'up-arms': {
+    poses: [
+      { hip: [112, 100], lean: 0, hand: [148, 36], hand2: [98, 118], foot: [116, 160], foot2: [100, 160], arm: 1 },
+      { hip: [112, 100], lean: 0, hand: [76, 92], hand2: [98, 118], foot: [116, 160], foot2: [100, 160], arm: -1 },
+    ],
+    arrow: [[154, 46], [154, 92]],
+    draw: () => ({ back: [], front: [] }),
+  },
+  'up-rolls': {
+    poses: [
+      { hip: [112, 100], lean: 0, sh: [112, 66], hand: [116, 118], hand2: [104, 118], foot: [118, 160], foot2: [100, 160], arm: -1 },
+      { hip: [112, 100], lean: -4, sh: [108, 56], hand: [112, 108], hand2: [102, 110], foot: [118, 160], foot2: [100, 160], arm: -1 },
+    ],
+    arrow: [[134, 72], [134, 48]],
+    draw: () => ({ back: [], front: [] }),
+  },
+  'up-pull': {
+    poses: [
+      { hip: [112, 100], lean: 0, hand: [152, 68], hand2: [146, 72], foot: [118, 160], foot2: [100, 160], arm: 1 },
+      { hip: [112, 100], lean: -4, hand: [84, 72], hand2: [142, 72], foot: [118, 160], foot2: [100, 160], arm: -1 },
+    ],
+    arrow: [[148, 54], [90, 54]],
+    draw: () => ({ back: [], front: [] }),
+  },
+  'us-walk': {
+    poses: [
+      { hip: [112, 98], lean: 4, hand: [134, 102], hand2: [92, 106], foot: [134, 160], foot2: [90, 160], leg2: -1, arm: 1, arm2: -1 },
+      { hip: [112, 96], lean: 4, hand: [94, 106], hand2: [132, 102], foot: [90, 160], foot2: [134, 160], leg2: -1, arm: -1, arm2: 1 },
+    ],
+    arrow: [[150, 62], [180, 62]],
+    draw: () => ({ back: [], front: [] }),
+  },
+  'ls-walk': {
+    poses: [
+      { hip: [112, 98], lean: 4, hand: [134, 102], hand2: [92, 106], foot: [134, 160], foot2: [90, 160], leg2: -1, arm: 1, arm2: -1 },
+      { hip: [112, 96], lean: 4, hand: [94, 106], hand2: [132, 102], foot: [90, 160], foot2: [134, 160], leg2: -1, arm: -1, arm2: 1 },
+    ],
+    arrow: [[150, 62], [180, 62]],
+    draw: () => ({ back: [], front: [] }),
+  },
+  'us-chest': {
+    poses: [{ hip: [122, 98], lean: 6, hand: [104, 52], hand2: [134, 116], foot: [144, 160], foot2: [98, 160], leg2: -1, arm: 1, arm2: 1 }],
+    hold: true,
+    draw: () => ({ back: [frame([106, 16], [106, G - 2], 8), frame([92, 16], [120, 16], 6)], front: [] }),
+  },
+  'us-lat': {
+    poses: [{ hip: [114, 98], lean: -14, hand: [90, 26], hand2: [124, 112], foot: [122, 160], foot2: [100, 160], leg2: -1, arm: -1, arm2: 1 }],
+    hold: true,
+    draw: () => ({ back: [], front: [] }),
+  },
+  'us-shoulder': {
+    poses: [{ hip: [112, 100], lean: 0, hand: [92, 74], hand2: [132, 78], foot: [120, 160], foot2: [100, 160], arm: 1, arm2: 1 }],
+    hold: true,
+    draw: () => ({ back: [], front: [] }),
+  },
+  'us-calf': {
+    poses: [{ hip: [114, 102], lean: 22, hand: [168, 76], foot: [142, 160], foot2: [68, 160], leg: -1, leg2: 1, arm: 1, toe2: 0 }],
+    hold: true,
+    draw: () => ({ back: [frame([172, 24], [172, G - 2], 8)], front: [] }),
+  },
+  'ls-calf': {
+    poses: [{ hip: [114, 102], lean: 22, hand: [168, 76], foot: [142, 160], foot2: [68, 160], leg: -1, leg2: 1, arm: 1, toe2: 0 }],
+    hold: true,
+    draw: () => ({ back: [frame([172, 24], [172, G - 2], 8)], front: [] }),
+  },
+  'lp-ankle': {
+    poses: [
+      { hip: [108, 98], lean: 0, hand: [152, 88], foot: [136, 142], foot2: [108, 160], arm: 1, toe: -45 },
+      { hip: [108, 98], lean: 0, hand: [152, 88], foot: [136, 144], foot2: [108, 160], arm: 1, toe: 45 },
+    ],
+    arrow: [[152, 132], [152, 154]],
+    draw: () => ({ back: [frame([156, 36], [156, G - 2], 7)], front: [] }),
+  },
+  'lp-legs': {
+    poses: [
+      { hip: [112, 98], lean: 2, hand: [152, 88], foot: [76, 146], foot2: [114, 160], leg: 1, leg2: -1, arm: 1, toe: 40 },
+      { hip: [112, 98], lean: -2, hand: [152, 88], foot: [148, 128], foot2: [114, 160], leg: -1, leg2: -1, arm: 1, toe: -45 },
+    ],
+    arrow: [[78, 132], [144, 114]],
+    draw: () => ({ back: [frame([156, 36], [156, G - 2], 7)], front: [] }),
+  },
+  'lp-hips': {
+    poses: [
+      { hip: [98, 100], lean: 10, hand: [100, 98], foot: [112, 160], foot2: [96, 160], arm: -1 },
+      { hip: [122, 100], lean: -8, hand: [120, 98], foot: [112, 160], foot2: [96, 160], arm: -1 },
+    ],
+    arrow: [[76, 98], [144, 98]],
+    draw: () => ({ back: [], front: [] }),
+  },
+  'lp-squat': {
+    poses: [
+      { hip: [108, 96], lean: 4, hand: [136, 86], foot: [116, 160], arm: 1 },
+      { hip: [84, 128], lean: 28, hand: [148, 92], foot: [116, 160], arm: 1 },
+    ],
+    arrow: [[164, 84], [164, 122]],
+    draw: () => ({ back: [], front: [] }),
+  },
+  'ls-quad': {
+    poses: [{ hip: [116, 98], lean: 2, hand: [88, 106], hand2: [162, 86], foot: [88, 108], foot2: [118, 160], leg: 1, leg2: -1, arm: -1, arm2: 1, toe: 100 }],
+    hold: true,
+    draw: () => ({ back: [frame([166, 28], [166, G - 2], 7)], front: [] }),
+  },
+  'ls-ham': {
+    poses: [{ hip: [84, 120], lean: 36, hand: [134, 126], foot: [150, 158], foot2: [112, 160], leg: -1, leg2: -1, arm: 1, toe: -65 }],
+    hold: true,
+    draw: () => ({ back: [...seat(58, 98, 134, 76)], front: [] }),
+  },
+  'ls-hip': {
+    poses: [{ hip: [118, 114], lean: 2, hand: [140, 118], foot: [156, 158], foot2: [70, 158], leg: -1, leg2: 1, arm: 1, toe2: 85 }],
+    hold: true,
+    draw: () => ({ back: [pad([46, 165], [190, 165], 6)], front: [] }),
+  },
+  'ls-glute': {
+    poses: [{ hip: [114, 150], sh: [64, 154], head: [44, 154], hand: [122, 120], foot: [136, 110], foot2: [152, 156], leg: -1, leg2: -1, arm: -1, toe: -40 }],
+    hold: true,
+    draw: () => ({ back: [pad([24, 165], [204, 165], 6)], front: [] }),
+  },
 
   /* ---------- Custom exercise placeholders ---------- */
 
@@ -1444,6 +1577,17 @@ const CUES: Record<string, [string, string]> = {
   'gs-walk': ['Walk at an easy pace', 'Steady breathing'],
   'cp-easy': ['Walk at an easy pace', 'Steady breathing'],
   'cs-slow': ['Slow your pace down', 'Steady breathing'],
+  'up-cardio': ['Walk or pedal easy', 'Keep shoulders relaxed'],
+  'up-arms': ['Circle arms forward', 'Circle arms back'],
+  'up-rolls': ['Lift shoulders smoothly', 'Roll back and relax'],
+  'up-pull': ['Pull arms wide back', 'Return smoothly'],
+  'us-walk': ['Walk at an easy pace', 'Steady breathing'],
+  'lp-cardio': ['Walk at an easy pace', 'Keep shoulders relaxed'],
+  'lp-ankle': ['Point toes down', 'Pull toes up'],
+  'lp-legs': ['Swing forward', 'Swing back with control'],
+  'lp-hips': ['Circle hips forward', 'Circle hips back'],
+  'lp-squat': ['Squat down slowly', 'Stand tall'],
+  'ls-walk': ['Walk at an easy pace', 'Steady breathing'],
 };
 
 const LOWER_FIRST = new Set([
@@ -1454,6 +1598,7 @@ const LOWER_FIRST = new Set([
   'split-squat',
   'kb-deadlift',
   'gp-squat',
+  'lp-squat',
   'bodyweight-squat',
   'reverse-lunge',
   'hamstring-walkout',

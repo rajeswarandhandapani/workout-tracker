@@ -552,7 +552,15 @@ export const FOOD_NOTES = [
   'Maintain a healthy weight rather than aiming for weight loss. Protein powder is optional, and food-first protein is fine.',
 ];
 
-export type RoutineKey = 'gym-pre' | 'gym-post' | 'cardio-pre' | 'cardio-post';
+export type RoutineKey =
+  | 'gym-pre'
+  | 'gym-post'
+  | 'upper-pre'
+  | 'upper-post'
+  | 'lower-pre'
+  | 'lower-post'
+  | 'cardio-pre'
+  | 'cardio-post';
 
 export const ROUTINES: Record<RoutineKey, RoutineDef> = {
   'gym-pre': {
@@ -578,6 +586,54 @@ export const ROUTINES: Record<RoutineKey, RoutineDef> = {
       { id: 'gs-lat', text: 'Overhead side reach', detail: '30 sec each side', seconds: 30 },
       { id: 'gs-glute', text: 'Figure-four glute stretch', detail: '30 sec each side', seconds: 30 },
       { id: 'gs-watch', text: 'End Apple Watch workout', detail: 'Press End on the Watch so it saves', watch: true },
+    ],
+  },
+  'upper-pre': {
+    title: 'Upper-body warm-up',
+    time: 'About 5 min',
+    steps: [
+      { id: 'up-watch', text: 'Start Apple Watch workout', detail: 'Choose Traditional Strength Training', watch: true },
+      { id: 'up-cardio', text: 'Easy bike or brisk walk', detail: '3–5 minutes to warm your upper body', seconds: 180 },
+      { id: 'up-arms', text: 'Arm circles', detail: '10 forward, 10 back' },
+      { id: 'up-rolls', text: 'Shoulder rolls', detail: '10 backward, 10 forward' },
+      { id: 'up-pull', text: 'Band or air pull-aparts', detail: '12 slow reps squeezing shoulder blades' },
+    ],
+  },
+  'upper-post': {
+    title: 'Upper-body cool-down',
+    time: 'About 5 min',
+    steps: [
+      { id: 'us-walk', text: 'Easy slow-down walk', detail: '2 minutes (tap + on Watch for your 20 min walk first)', seconds: 120 },
+      { id: 'us-chest', text: 'Doorway chest stretch', detail: '30 sec', seconds: 30 },
+      { id: 'us-lat', text: 'Overhead side reach', detail: '30 sec each side', seconds: 30 },
+      { id: 'us-shoulder', text: 'Cross-body shoulder stretch', detail: '30 sec each arm', seconds: 30 },
+      { id: 'us-calf', text: 'Calf stretch (after walk)', detail: '30 sec each leg', seconds: 30 },
+      { id: 'us-watch', text: 'End Apple Watch workout', detail: 'Press End on the Watch so strength and walk both save', watch: true },
+    ],
+  },
+  'lower-pre': {
+    title: 'Lower-body warm-up',
+    time: 'About 6 min',
+    steps: [
+      { id: 'lp-watch', text: 'Start Apple Watch workout', detail: 'Choose Traditional Strength Training', watch: true },
+      { id: 'lp-cardio', text: 'Easy treadmill walk or bike', detail: '5 minutes at a gentle pace', seconds: 300 },
+      { id: 'lp-ankle', text: 'Ankle circles', detail: '10 each foot' },
+      { id: 'lp-legs', text: 'Leg swings', detail: '10 each leg, holding on for balance' },
+      { id: 'lp-hips', text: 'Hip circles', detail: '10 each direction' },
+      { id: 'lp-squat', text: 'Bodyweight squats', detail: '10 slow reps' },
+    ],
+  },
+  'lower-post': {
+    title: 'Lower-body cool-down',
+    time: 'About 6 min',
+    steps: [
+      { id: 'ls-walk', text: 'Easy slow-down walk', detail: '2 minutes (tap + on Watch for your 20 min walk first)', seconds: 120 },
+      { id: 'ls-calf', text: 'Calf stretch', detail: '30 sec each leg', seconds: 30 },
+      { id: 'ls-quad', text: 'Standing quad stretch', detail: '30 sec each leg', seconds: 30 },
+      { id: 'ls-ham', text: 'Seated hamstring stretch', detail: '30 sec each leg', seconds: 30 },
+      { id: 'ls-hip', text: 'Hip flexor stretch', detail: '30 sec each side', seconds: 30 },
+      { id: 'ls-glute', text: 'Figure-four glute stretch', detail: '30 sec each side', seconds: 30 },
+      { id: 'ls-watch', text: 'End Apple Watch workout', detail: 'Press End on the Watch so strength and walk both save', watch: true },
     ],
   },
   'cardio-pre': {

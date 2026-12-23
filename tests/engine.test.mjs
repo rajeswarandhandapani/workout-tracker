@@ -866,3 +866,19 @@ test('2027 ICS export generates 52 weeks with Mon/Thu/Sat gym+walk and Tue/Sun c
   assert.match(ics, /SUMMARY:Gym day: Full-body workout \+ 20 min walk/);
   assert.match(ics, /SUMMARY:Cardio day: Brisk walk or cycling/);
 });
+
+test('split-specific warm-ups and cool-downs have unique art, animations, and backup round-trip', () => {
+  for (const key of ['upper-pre', 'upper-post', 'lower-pre', 'lower-post']) {
+    assert.ok(ROUTINES[key], `${key} exists`);
+    assert.equal(ROUTINES[key].steps.filter(s => s.watch).length, 1, `${key} has one Watch step`);
+    for (const step of ROUTINES[key].steps) {
+      if (!step.watch) assert.equal(hasArt(step.id), true, `${step.id} has SVG art`);
+    }
+  }
+  for (const id of ['up-cardio', 'up-arms', 'up-rolls', 'up-pull', 'us-walk', 'lp-cardio', 'lp-ankle', 'lp-legs', 'lp-hips', 'lp-squat', 'ls-walk']) {
+    assert.equal(hasAnimation(id), true, `${id} animates`);
+  }
+  const days = [{ date: '2027-01-04', steps: { 'up-watch': true, 'up-rolls': true, 'us-shoulder': true, 'lp-ankle': true, 'ls-calf': true } }];
+  const parsed = parseBackup(makeBackup(days, { startDate: '2027-01-01' }, '2027-01-04T00:00:00Z'));
+  assert.deepEqual(parsed.days[0].steps, days[0].steps);
+});

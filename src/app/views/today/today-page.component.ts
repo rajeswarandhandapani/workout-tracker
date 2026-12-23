@@ -583,13 +583,23 @@ export class TodayPageComponent {
     );
   });
 
+  private gymRoutinePair(): { pre: RoutineKey; post: RoutineKey } {
+    const split = this.activeGymSplit();
+    if (split === 'upper-body') return { pre: 'upper-pre', post: 'upper-post' };
+    if (split === 'lower-body') return { pre: 'lower-pre', post: 'lower-post' };
+    return { pre: 'gym-pre', post: 'gym-post' };
+  }
+
   readonly preRoutineKey = computed<RoutineKey | null>(() => {
     const g = this.showGym();
     const c = this.showCardio();
     const steps = this.day().steps;
     const hasSteps = (key: RoutineKey) => ROUTINES[key].steps.some(s => steps?.[s.id] === true);
-    if (g && c) return hasSteps('cardio-pre') && !hasSteps('gym-pre') ? 'cardio-pre' : 'gym-pre';
-    if (g) return 'gym-pre';
+    const splitPre = this.gymRoutinePair().pre;
+    const pickedGym: RoutineKey =
+      splitPre !== 'gym-pre' && hasSteps('gym-pre') && !hasSteps(splitPre) ? 'gym-pre' : splitPre;
+    if (g && c) return hasSteps('cardio-pre') && !hasSteps(pickedGym) && !hasSteps('gym-pre') ? 'cardio-pre' : pickedGym;
+    if (g) return pickedGym;
     if (c) return 'cardio-pre';
     return null;
   });
@@ -599,8 +609,11 @@ export class TodayPageComponent {
     const c = this.showCardio();
     const steps = this.day().steps;
     const hasSteps = (key: RoutineKey) => ROUTINES[key].steps.some(s => steps?.[s.id] === true);
-    if (g && c) return hasSteps('cardio-post') && !hasSteps('gym-post') ? 'cardio-post' : 'gym-post';
-    if (g) return 'gym-post';
+    const splitPost = this.gymRoutinePair().post;
+    const pickedGym: RoutineKey =
+      splitPost !== 'gym-post' && hasSteps('gym-post') && !hasSteps(splitPost) ? 'gym-post' : splitPost;
+    if (g && c) return hasSteps('cardio-post') && !hasSteps(pickedGym) && !hasSteps('gym-post') ? 'cardio-post' : pickedGym;
+    if (g) return pickedGym;
     if (c) return 'cardio-post';
     return null;
   });

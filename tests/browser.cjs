@@ -927,6 +927,13 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await y2027Page.getByText('2027 · Q1 · Week 2 · Build & balance').waitFor();
   await waitText(testId(y2027Page, 'plan-title'), 'Upper-body workout + 20 min walk');
   await waitText(testId(y2027Page, 'week-cardio'), '0 of 100 min');
+  await y2027Page.locator('[data-routine="upper-pre"]').waitFor();
+  await y2027Page.locator('[data-routine="upper-post"]').waitFor();
+  await testId(y2027Page, 'mode-switcher').locator('[data-mode="lower-body"]').click();
+  await y2027Page.locator('[data-routine="lower-pre"]').waitFor();
+  await y2027Page.locator('[data-routine="lower-post"]').waitFor();
+  await testId(y2027Page, 'mode-switcher').locator('[data-mode="upper-body"]').click();
+  await y2027Page.locator('[data-routine="upper-pre"]').waitFor();
   await waitText(tile(y2027Page, 'chest-press').locator('[data-testid="tile-plan"]'), '3 × 10–12');
   await waitText(tile(y2027Page, 'shoulder-press').locator('[data-testid="tile-plan"]'), '2 × 10–12');
   assert.equal(await y2027Page.getByRole('spinbutton', { name: 'Minutes' }).inputValue(), '20', 'post-gym walk prefills 20 min');

@@ -323,7 +323,11 @@ export class PlanPageComponent {
 
   readonly routineSections: Array<{ key: RoutineKey; label: string; steps: typeof ROUTINES['gym-pre']['steps'] }> = (
     [
-      ['gym-pre', 'Gym warm-up'],
+      ['upper-pre', 'Upper-body warm-up'],
+      ['upper-post', 'Upper-body cool-down'],
+      ['lower-pre', 'Lower-body warm-up'],
+      ['lower-post', 'Lower-body cool-down'],
+      ['gym-pre', 'Full-body warm-up'],
       ['gym-post', 'Gym cool-down and stretch'],
       ['cardio-pre', 'Cardio warm-up'],
       ['cardio-post', 'Cardio cool-down and stretch'],
