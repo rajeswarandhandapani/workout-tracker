@@ -64,14 +64,14 @@
 }
 
 .cell .g {
-  top: 13%;
-  left: 15%;
+  top: 12%;
+  left: 14%;
   color: var(--wt-on-gym);
 }
 
 .cell .c {
-  bottom: 13%;
-  right: 15%;
+  bottom: 12%;
+  right: 14%;
   color: var(--wt-on-cardio);
 }
 
@@ -97,11 +97,17 @@
 
 .calendar {
   display: grid;
-  grid-template-columns: 24px repeat(7, 1fr);
-  gap: 4px;
+  grid-template-columns: 24px repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  width: 100%;
   max-width: 420px;
   margin: 8px auto 6px;
   align-items: center;
+}
+
+wt-day-cell {
+  display: block;
+  min-width: 0;
 }
 
 /* Exercise sets grid */
