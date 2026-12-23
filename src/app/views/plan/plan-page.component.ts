@@ -1,22 +1,23 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MuscleMapComponent } from '../../components/exercise-art.component';
-import { addDays, fromIso, isGymMode, scheduledModeFor, weekdayOf } from '../../domain/logic';
+import { addDays, fromIso, isGymMode, mondayOf, scheduledModeFor, weekCardioGoal, weekdayOf } from '../../domain/logic';
 import {
   ALL_FAMILIES,
   BLOCKS_2027,
   CARDIO_NOTES,
+  CARDIO_RAMP_2027,
   CHECK_FIRST,
   EXERCISES,
   FOLLOW_UP,
   FOOD_NOTES,
   GYM_NOTES,
+  HOLIDAY_CARDIO_GOAL,
   MISSED_DAY_NOTES,
   PLAN_2027_START,
   PROGRESSION_NOTES,
   ROUTINES,
   type RoutineKey,
   SAFETY,
-  SCHEDULE_2027,
   SCHEDULE_ORDER,
   SPLIT_EXERCISES,
   WORKOUT_MODES,
@@ -26,6 +27,7 @@ import {
   is2027Plan,
   moveById,
   plannedSetsFor,
+  scheduleForDate,
   target,
   videoUrl,
   workoutModeById,
@@ -53,11 +55,14 @@ const SHORT_WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
 
     <section class="card bg-base-100 border border-base-300 shadow-xs" id="plan-schedule">
       <div class="card-body p-4 gap-2">
-        <h2 class="text-base font-bold m-0">Weekly schedule</h2>
+        <div class="flex items-baseline justify-between gap-2 flex-wrap">
+          <h2 class="text-base font-bold m-0">Weekly schedule</h2>
+          <span class="text-xs opacity-75" data-testid="plan-week-goal">This week: {{ weekGoal() }} min cardio</span>
+        </div>
         <div class="overflow-x-auto">
           <table class="table table-xs w-full">
             <tbody>
-              @for (d of scheduleRows; track d.dayIndex) {
+              @for (d of scheduleRows(); track d.dayIndex) {
                 <tr [class.bg-primary/10]="d.dayIndex === todayWeekday()">
                   <th scope="row" class="font-semibold">{{ d.dayName }}</th>
                   <td>{{ d.title }}</td>
@@ -67,6 +72,31 @@ const SHORT_WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
             </tbody>
           </table>
         </div>
+
+        <h3 class="text-sm font-bold mt-2 m-0">How cardio steps up</h3>
+        <div class="overflow-x-auto">
+          <table class="table table-xs w-full" data-testid="cardio-ramp">
+            <thead>
+              <tr class="text-xs">
+                <th>When</th>
+                <th class="text-right">Each lift</th>
+                <th class="text-right">Tue / Sun</th>
+                <th class="text-right">Week</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (s of cardioRamp; track s.goal) {
+                <tr [class.bg-primary/10]="s.goal === weekGoal()">
+                  <th scope="row" class="font-semibold">{{ s.label }}</th>
+                  <td class="text-right tabular-nums">{{ s.gymWalk }} min</td>
+                  <td class="text-right tabular-nums">{{ s.cardioDay }} min</td>
+                  <td class="text-right tabular-nums">{{ s.goal }} min{{ s.goal === holidayGoal ? ' floor' : '' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="text-xs opacity-75 m-0">Minutes are for the walk after each lift, and for Tuesday and Sunday each. Walk briskly and log it as Brisk walk. Gentle walks are saved but not counted toward the goal.</p>
       </div>
     </section>
 
@@ -110,7 +140,7 @@ const SHORT_WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
         </div>
 
         <p class="text-xs opacity-75 m-0">
-          {{ selectedSplitDef().subtitle }}. 3 gym days + 150 min/wk cardio (85% annual target: 135 visits, 45 weeks on target).
+          {{ selectedSplitDef().subtitle }}. 3 gym days a week, cardio building to 150 min/wk (85% annual target: 135 visits, 45 weeks on target).
         </p>
 
         <div class="overflow-x-auto">
@@ -288,11 +318,22 @@ export class PlanPageComponent {
     { id: 'plan-food', label: 'Food' },
   ];
 
-  readonly scheduleRows = SCHEDULE_ORDER.map(d => {
-    const plan = SCHEDULE_2027[d];
-    const name = SHORT_WEEKDAY.format(fromIso(addDays('2026-11-09', (d + 6) % 7)));
-    return { dayIndex: d, dayName: name, title: plan.title, time: plan.time };
+  readonly cardioRamp = CARDIO_RAMP_2027;
+  readonly holidayGoal = HOLIDAY_CARDIO_GOAL;
+
+  /** The plan as it applies this week, or in the first 2027-plan week before it starts. */
+  private readonly planDate = computed(() => {
+    const today = this.state.today();
+    return is2027Plan(today) ? today : PLAN_2027_START;
   });
+  readonly weekGoal = computed(() => weekCardioGoal(mondayOf(this.planDate())));
+  readonly scheduleRows = computed(() =>
+    SCHEDULE_ORDER.map(d => {
+      const plan = scheduleForDate(this.planDate(), d);
+      const name = SHORT_WEEKDAY.format(fromIso(addDays('2026-11-09', (d + 6) % 7)));
+      return { dayIndex: d, dayName: name, title: plan.title, time: plan.time };
+    }),
+  );
 
   readonly blocks = BLOCKS_2027;
   readonly exercises = EXERCISES;

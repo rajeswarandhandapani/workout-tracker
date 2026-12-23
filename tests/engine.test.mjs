@@ -1,10 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  DEFAULT_REMINDER, activeGymSplitFor, addDays, cleanSettings, daysSinceLastGym, effectiveModeFor, effectivePlanFor, exerciseHistory, isEmptyDay, lastCardio, lastPerformance, makeBackup, makeCalendar, mondayOf, moderateMinutes, nextMonday, parseBackup,
-  planDone, programRows, programTotals, programWeek, quarterOfWeek, quarterRows, readyToIncrease, reminderDue, reminderFor, routineIdsForSplit, scheduledModeFor, setCountFor, setsDone, statusOf, weekCardioGoal, weekSummary, withSplitRoutine, dayExerciseIds, suggestNext, yearMonthRows, yearQuarter, yearRows, yearWeekNumber,
-} from '../src/app/domain/logic.ts';
-import { ALL_FAMILIES, BLOCKS_2027, CONSISTENCY_TARGET, DAY_MODES, EXTRA_FAMILIES, GYM_SPLITS, HOLIDAY_CARDIO_GOAL, HOLIDAY_WEEKS_2027, MISSED_DAY_NOTES, PLAN_2027_START, PROGRESSION_NOTES, SCHEDULE_2027, SPLIT_EXERCISES, WORKOUT_MODES, YEAR_WEEKS, blockOfDate, cardioGoalForWeek, consistencyGoal, is2027Plan, lookupMove, customMove, MAX_SETS, EXERCISES, MOVES, ROUTINES, STEP_IDS, TOTAL_SETS, alternatesOf, familyMembers, gifUrl, homeMoveFor, moveById, plannedSetsFor, sameFamily, scheduleForDate, target, videoUrl } from '../src/app/domain/plan.ts';
+import { DEFAULT_REMINDER, activeGymSplitFor, addDays, cleanSettings, daysSinceLastGym, effectiveModeFor, effectivePlanFor, exerciseHistory, isEmptyDay, lastCardio, lastPerformance, makeBackup, makeCalendar, mondayOf, moderateMinutes, nextMonday, parseBackup, planDone, programRows, programTotals, programWeek, quarterOfWeek, quarterRows, readyToIncrease, reminderDue, reminderFor, routineIdsForSplit, scheduledModeFor, setCountFor, setsDone, statusOf, weekCardioGoal, weekSummary, withSplitRoutine, dayExerciseIds, suggestNext, yearMonthRows, yearQuarter, yearRows, yearWeekNumber, programRows2026, weekDates, weekdayOf } from '../src/app/domain/logic.ts';
+import { ALL_FAMILIES, BLOCKS_2027, CARDIO_RAMP_2027, CONSISTENCY_TARGET, DAY_MODES, EXTRA_FAMILIES, GYM_SPLITS, HOLIDAY_CARDIO_GOAL, HOLIDAY_WEEKS_2027, MISSED_DAY_NOTES, PLAN_2027_START, PROGRESSION_NOTES, SCHEDULE_2027, SPLIT_EXERCISES, WORKOUT_MODES, YEAR_WEEKS, blockOfDate, cardioGoalForWeek, consistencyGoal, is2027Plan, lookupMove, customMove, MAX_SETS, EXERCISES, MOVES, ROUTINES, STEP_IDS, TOTAL_SETS, alternatesOf, familyMembers, gifUrl, homeMoveFor, moveById, plannedSetsFor, sameFamily, scheduleForDate, target, videoUrl } from '../src/app/domain/plan.ts';
 import { hasAnimation, hasArt } from '../src/app/domain/art.ts';
 import {
   SETTINGS_CHUNK_ID,
@@ -761,12 +758,12 @@ test('2027 schedule cutover preserves earlier 2026 logs and activates Dec 23, 20
   assert.equal(activeGymSplitFor('2027-01-02', undefined), 'full-body');
   assert.equal(activeGymSplitFor('2027-01-04', { mode: 'lower-body' }), 'lower-body');
 
-  assert.equal(effectivePlanFor('2027-01-04', undefined).title, 'Upper-body workout + 20 min walk');
-  assert.equal(effectivePlanFor('2027-01-07', undefined).title, 'Lower-body workout + 20 min walk');
-  assert.equal(effectivePlanFor('2027-01-02', undefined).title, 'Full-body workout + 20 min walk');
-  assert.equal(effectivePlanFor('2027-01-05', undefined).minutes, 45);
-  assert.equal(effectivePlanFor('2027-01-03', undefined).minutes, 45);
-  assert.equal(effectivePlanFor('2027-01-04', undefined).minutes, 20);
+  assert.equal(effectivePlanFor('2027-01-04', undefined).title, 'Upper-body workout + 10 min brisk walk');
+  assert.equal(effectivePlanFor('2027-01-07', undefined).title, 'Lower-body workout + 10 min brisk walk');
+  assert.equal(effectivePlanFor('2027-01-02', undefined).title, 'Full-body workout + 10 min brisk walk');
+  assert.equal(effectivePlanFor('2027-01-05', undefined).minutes, 35);
+  assert.equal(effectivePlanFor('2027-01-03', undefined).minutes, 35);
+  assert.equal(effectivePlanFor('2027-01-04', undefined).minutes, 10);
   assert.equal(scheduleForDate('2027-01-06', 3).optional, true);
   assert.equal(scheduleForDate('2027-01-01', 5).optional, true);
 
@@ -862,6 +859,34 @@ test('2027 cardio goal ramp, holiday floors, 85% consistency goal, quarterly par
   assert.equal(daysSinceLastGym(days, '2027-01-16'), 14);
 });
 
+test('planned cardio minutes add up to every 2027 week goal, and holiday weeks cover their floor', () => {
+  for (const row of yearRows({}, 2027)) {
+    const planned = weekDates(row.monday)
+      .map(d => scheduleForDate(d, weekdayOf(d)))
+      .filter(s => !s.optional)
+      .reduce((n, s) => n + (s.minutes || 0), 0);
+    if (HOLIDAY_WEEKS_2027.has(row.monday)) assert.ok(planned >= row.goal, row.monday);
+    else assert.equal(planned, row.goal, row.monday);
+  }
+  assert.equal(effectivePlanFor('2027-02-02', undefined).minutes, 40);
+  assert.equal(effectivePlanFor('2027-03-01', undefined).title, 'Upper-body workout + 20 min brisk walk');
+  // Moved sessions keep their own minutes: upper on a Tuesday or a flex Wednesday has a 10 min walk in January.
+  for (const d of ['2027-01-05', '2027-01-06']) {
+    assert.equal(effectivePlanFor(d, { mode: 'upper-body' }).minutes, 10);
+    assert.equal(effectivePlanFor(d, { mode: 'upper-body' }).title, 'Upper-body workout + 10 min brisk walk');
+  }
+  assert.equal(effectivePlanFor('2027-01-04', { mode: 'cardio' }).minutes, 35);
+  assert.ok(CARDIO_RAMP_2027.every(s => s.goal <= s.gymWalk * 3 + s.cardioDay * 2));
+});
+
+test('2026 progress weeks stop where the 2027 weeks begin, so no week counts twice', () => {
+  const rows = programRows2026({}, '2026-11-09');
+  assert.equal(rows.length, 7);
+  assert.equal(rows.at(-1).monday, '2026-12-21');
+  assert.equal(yearRows({}, 2027)[0].monday, '2026-12-28');
+  assert.equal(programRows2026({}, '2027-01-04').length, 0);
+});
+
 test('2027 ICS export generates 52 weeks with Mon/Thu/Sat gym+walk and Tue/Sun cardio summaries', () => {
   const ics = makeCalendar({
     startDate: '2027-01-01',
@@ -869,9 +894,9 @@ test('2027 ICS export generates 52 weeks with Mon/Thu/Sat gym+walk and Tue/Sun c
     today: '2027-01-01',
   });
   assert.match(ics, new RegExp(`COUNT=${YEAR_WEEKS}`));
-  assert.match(ics, /SUMMARY:Gym day: Upper-body workout \+ 20 min walk/);
-  assert.match(ics, /SUMMARY:Gym day: Lower-body workout \+ 20 min walk/);
-  assert.match(ics, /SUMMARY:Gym day: Full-body workout \+ 20 min walk/);
+  assert.match(ics, /SUMMARY:Gym day: Upper-body workout \+ brisk walk/);
+  assert.match(ics, /SUMMARY:Gym day: Lower-body workout \+ brisk walk/);
+  assert.match(ics, /SUMMARY:Gym day: Full-body workout \+ brisk walk/);
   assert.match(ics, /SUMMARY:Cardio day: Brisk walk or cycling/);
 });
 

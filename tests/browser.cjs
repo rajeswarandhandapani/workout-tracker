@@ -639,9 +639,9 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
 
   // Progress shows the same numbers.
   await nav(page, 'Progress');
-  await waitText(testId(page, 'total-gym'), '1 of 36');
+  await waitText(testId(page, 'total-gym'), '1 of 21');
   await waitText(testId(page, 'total-cardio'), '25');
-  assert.equal(await page.locator('.calendar .cell').count(), 84);
+  assert.equal(await page.locator('.calendar .cell').count(), 49);
   assert.equal(await page.locator('.calendar [data-date="2026-11-09"]').getAttribute('data-s'), 'gym');
   assert.equal(await page.locator('.calendar [data-date="2026-11-10"]').getAttribute('data-s'), 'cardio');
   assert.ok(await page.locator('.calendar [data-date="2026-11-12"]').isDisabled());
@@ -664,7 +664,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await page.getByRole('heading', { name: 'Q1 2027 calendar' }).waitFor();
   await noOverflow(page, 'Progress Q1 2027');
   await testId(page, 'progress-period').locator('[data-period="2026"]').click();
-  await page.getByRole('heading', { name: '12-week calendar' }).waitFor();
+  await page.getByRole('heading', { name: '7-week calendar' }).waitFor();
 
   await page.locator('.calendar [data-date="2026-11-10"]').click();
   await page.getByRole('heading', { name: 'Tuesday, November 10' }).waitFor();
@@ -676,6 +676,12 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await page.getByRole('heading', { name: 'How weight progression works' }).waitFor();
   await page.getByRole('heading', { name: 'Missed days & busy weeks' }).waitFor();
   await noOverflow(page, 'Plan');
+  // These tables scroll inside their own box, so page overflow alone would miss clipped columns.
+  for (const [name, table] of [['schedule', page.locator('#plan-schedule table').first()], ['cardio ramp', testId(page, 'cardio-ramp')]]) {
+    const clipped = await table.evaluate(t => t.parentElement.scrollWidth - t.parentElement.clientWidth);
+    assert.ok(clipped <= 0, `Plan ${name} table is clipped by ${clipped}px`);
+  }
+  await testId(page, 'cardio-ramp').getByText('75 min floor').waitFor();
   await page.locator('[data-plan-split="upper-body"]').click();
   await page.locator('#plan-gym table').getByText('Shoulder press machine').waitFor({ state: 'visible' });
   await page.locator('[data-plan-split="lower-body"]').click();
@@ -921,11 +927,11 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await y2027Page.clock.install({ time: new Date('2027-01-04T09:00:00') });
   await y2027Page.goto(URL);
   await signIn(y2027Page, 'alex2027', 'test-pass');
-  await y2027Page.locator('input[type=date]').fill('2027-01-01');
+  await y2027Page.locator('input[type=date]').fill('2027-01-04');
   await y2027Page.getByRole('button', { name: 'Start the plan' }).click();
   await y2027Page.getByRole('heading', { name: 'Today, Jan 4' }).waitFor();
   await y2027Page.getByText('2027 · Q1 · Week 2 · Build & balance').waitFor();
-  await waitText(testId(y2027Page, 'plan-title'), 'Upper-body workout + 20 min walk');
+  await waitText(testId(y2027Page, 'plan-title'), 'Upper-body workout + 10 min brisk walk');
   await waitText(testId(y2027Page, 'week-cardio'), '0 of 100 min');
   await y2027Page.locator('[data-routine="upper-pre"]').waitFor();
   await y2027Page.locator('[data-routine="upper-post"]').waitFor();
@@ -936,12 +942,13 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await y2027Page.locator('[data-routine="upper-pre"]').waitFor();
   await waitText(tile(y2027Page, 'chest-press').locator('[data-testid="tile-plan"]'), '3 × 10–12');
   await waitText(tile(y2027Page, 'shoulder-press').locator('[data-testid="tile-plan"]'), '2 × 10–12');
-  assert.equal(await y2027Page.getByRole('spinbutton', { name: 'Minutes' }).inputValue(), '20', 'post-gym walk prefills 20 min');
+  assert.equal(await y2027Page.getByRole('spinbutton', { name: 'Minutes' }).inputValue(), '10', 'post-gym walk prefills 10 min in January');
   await noOverflow(y2027Page, 'Today 2027 Jan 4');
   await y2027Page.locator('nav button', { hasText: 'Progress' }).click();
   await testId(y2027Page, 'quarter-banner').getByText('Q1 2027 · Build & balance').waitFor();
   await y2027Page.locator('[data-period="Q1"][aria-selected="true"]').waitFor();
   await testId(y2027Page, 'progress-period').locator('[data-period="2027"]').click();
+  assert.equal(await y2027Page.locator('[data-period="2026"]').count(), 0, 'no 2026 tab for a 2027 start');
   await waitText(testId(y2027Page, 'total-gym'), '0 of 135');
   await waitText(testId(y2027Page, 'total-goal-weeks'), '0 of 45');
   await testId(y2027Page, 'progress-period').locator('[data-period="Q4"]').click();

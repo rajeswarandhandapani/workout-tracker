@@ -42,7 +42,6 @@ import {
   DAY_MODES,
   EFFORTS,
   MAX_SETS,
-  SCHEDULE,
   SPLIT_EXERCISES,
   STEP_IDS,
   WEEKS,
@@ -94,6 +93,12 @@ export function activeGymSplitFor(date: string, day: Partial<WorkoutDay> | undef
 export function effectivePlanFor(date: string, day: Partial<WorkoutDay> | undefined): ScheduleSlot {
   const base = scheduleForDate(date, weekdayOf(date));
   if (day?.rest || !isDayMode(day?.mode) || day.mode === scheduledModeFor(date)) return base;
+  if (is2027Plan(date)) {
+    // A moved session keeps its own walk or cardio minutes for that week, not the new day's.
+    const mode = day.mode;
+    const moved = [1, 2, 3, 4, 5, 6, 0].map(w => scheduleForDate(date, w)).find(s => s.defaultMode === mode);
+    if (moved) return { ...moved, ...(base.optional ? { optional: true } : {}) };
+  }
   const def = workoutModeById(day.mode);
   return {
     kind: def.kind,
@@ -222,6 +227,13 @@ export function programRows(days: Record<string, WorkoutDay>, start: string, cou
     const monday = addDays(first, i * 7);
     return { week: i + 1, monday, ...weekSummary(days, monday), goal: weekCardioGoal(monday) };
   });
+}
+
+/** Program weeks shown under 2026. Weeks from Dec 28 belong to the 2027 views, so none count twice. */
+export function programRows2026(days: Record<string, WorkoutDay>, start: string): WeekRow[] {
+  return programRows(days, start, WEEKS)
+    .slice(0, WEEKS)
+    .filter(r => r.monday < mondayOf('2027-01-01'));
 }
 
 export function programTotals(rows: WeekRow[]): { gym: number; cardio: number; goalWeeks: number } {
@@ -543,12 +555,18 @@ export function makeCalendar({
     startDate: anchor,
     today,
     time,
-    durationMin: 40,
+    durationMin: is2027 ? 60 : 40,
     days,
     weeks: count,
     eventFor: iso => {
       const info = reminderFor(iso);
-      return { title: info.title, body: info.body };
+      const mode = scheduledModeFor(iso);
+      if (!is2027Plan(iso) || !mode) return { title: info.title, body: info.body };
+      // One event repeats all year while minutes step up, so leave the minutes to the app.
+      return {
+        title: info.title.replace(/ \+ \d+ min brisk walk$/, ' + brisk walk'),
+        body: `Open Workout Tracker for this week's minutes and to log today's session.`,
+      };
     },
   });
 }

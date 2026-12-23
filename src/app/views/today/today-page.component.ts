@@ -40,6 +40,7 @@ import {
   CHECK_FIRST,
   CUSTOM_KINDS,
   GYM_PER_WEEK,
+  PLAN_2027_START,
   ROUTINES,
   type RoutineKey,
   SAFETY,
@@ -136,7 +137,7 @@ import { RoutineCardComponent } from './routine-card.component';
 
       <div class="flex flex-col gap-3">
         <div class="strip">
-          @for (d of weekDays(); track d) {
+          @for (d of weekDays(); track $index) {
             <div class="flex flex-col items-center gap-1">
               <span class="text-xs opacity-70">{{ letterOf(d) }}</span>
               <wt-day-cell [iso]="d" [selected]="d === activeDate()" [showDay]="true" class="w-full" />
@@ -468,7 +469,7 @@ import { RoutineCardComponent } from './routine-card.component';
         </div>
       </section>
 
-      <p class="text-xs text-warning px-0.5 m-0">{{ safety }}</p>
+      <p class="text-xs bg-warning/15 border border-warning/30 rounded-lg px-2.5 py-2 m-0" data-testid="safety-note">{{ safety }}</p>
 
       @if (openSlot(); as activeSlot) {
         <wt-exercise-modal
@@ -566,6 +567,9 @@ export class TodayPageComponent {
     if (d < startDate) return `The plan starts ${shortDate(startDate)}`;
     const week = programWeek(d, startDate);
     if (week > WEEKS) return `Week ${week}. The 12 weeks are done, so keep the routine going`;
+    if (mondayOf(d) === mondayOf(PLAN_2027_START)) {
+      return `Week ${week} of ${WEEKS} · 2027 plan starts ${shortDate(PLAN_2027_START)}`;
+    }
     return `Week ${week} of ${WEEKS}: ${phaseOf(week)?.name ?? ''}`;
   });
 

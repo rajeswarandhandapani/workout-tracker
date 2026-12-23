@@ -1,6 +1,7 @@
 // The 12-week plan, as data. Screens and totals read from here, so changes are made once.
 // Only the training plan lives here: no names, measurements or lab results.
 
+import { addDays, mondayOf } from '../kit/dates';
 import type {
   CardioType,
   CustomKind,
@@ -69,7 +70,7 @@ export const WORKOUT_MODES: readonly WorkoutModeDef[] = [
     shortLabel: 'Full',
     kind: 'gym',
     title: 'Full-body machine workout',
-    time: '35–40 min',
+    time: '50–55 min',
     subtitle: 'Push, pull, legs and core',
     exercises: SPLIT_EXERCISES['full-body'],
   },
@@ -79,7 +80,7 @@ export const WORKOUT_MODES: readonly WorkoutModeDef[] = [
     shortLabel: 'Upper',
     kind: 'gym',
     title: 'Upper-body workout',
-    time: '30–35 min',
+    time: '40–45 min',
     subtitle: 'Chest, back, shoulders and core',
     exercises: SPLIT_EXERCISES['upper-body'],
   },
@@ -89,7 +90,7 @@ export const WORKOUT_MODES: readonly WorkoutModeDef[] = [
     shortLabel: 'Lower',
     kind: 'gym',
     title: 'Lower-body workout',
-    time: '30–35 min',
+    time: '40–45 min',
     subtitle: 'Legs, glutes, calves and core',
     exercises: SPLIT_EXERCISES['lower-body'],
   },
@@ -112,17 +113,53 @@ export const SCHEDULE: ScheduleSlot[] = [
   { kind: 'cardio', title: 'Brisk walk, cycle or swim', time: '30 min, if convenient', minutes: 30, optional: true },
 ];
 
-// 2027 weekly schedule (effective Dec 23, 2026): Mon Upper+20m, Tue Cardio 45m, Wed Flex,
-// Thu Lower+20m, Fri Flex, Sat Full+20m, Sun Cardio 45m (≥48h between gym days, 150 min/wk cardio).
-export const SCHEDULE_2027: ScheduleSlot[] = [
-  { kind: 'cardio', defaultMode: 'cardio', title: 'Brisk walk, cycle or swim', time: '45–50 min', minutes: 45 },
-  { kind: 'gym', defaultMode: 'upper-body', title: 'Upper-body workout + 20 min walk', time: '30–35 min + 20 min walk', minutes: 20 },
-  { kind: 'cardio', defaultMode: 'cardio', title: 'Brisk walk or cycling', time: '45–50 min', minutes: 45 },
-  { kind: 'rest', title: 'Flex / optional easy walk', time: 'Optional', optional: true, minutes: 20 },
-  { kind: 'gym', defaultMode: 'lower-body', title: 'Lower-body workout + 20 min walk', time: '30–35 min + 20 min walk', minutes: 20 },
-  { kind: 'rest', title: 'Flex / optional walk', time: 'Optional', optional: true, minutes: 20 },
-  { kind: 'gym', defaultMode: 'full-body', title: 'Full-body workout + 20 min walk', time: '35–40 min + 20 min walk', minutes: 20 },
+export interface CardioRampStep {
+  label: string;
+  goal: number;
+  /** Brisk walk after each of the three gym sessions. */
+  gymWalk: number;
+  /** Each of the two cardio days (Tue and Sun). */
+  cardioDay: number;
+}
+
+// Session minutes for each weekly goal, so the week's plan adds up to its goal.
+export const CARDIO_RAMP_2027: readonly CardioRampStep[] = [
+  { label: 'Through January', goal: 100, gymWalk: 10, cardioDay: 35 },
+  { label: 'February', goal: 125, gymWalk: 15, cardioDay: 40 },
+  { label: 'March onward', goal: 150, gymWalk: 20, cardioDay: 45 },
+  { label: 'Holiday weeks', goal: 75, gymWalk: 10, cardioDay: 25 },
 ];
+
+// 2027 weekly schedule (effective Dec 23, 2026): Mon Upper, Tue Cardio, Wed Flex, Thu Lower,
+// Fri Flex, Sat Full, Sun Cardio (≥48h between gym days). Minutes follow the week's cardio goal.
+export function schedule2027For(goal: number): ScheduleSlot[] {
+  const step = CARDIO_RAMP_2027.find(s => s.goal === goal) ?? CARDIO_RAMP_2027[2];
+  const gym = (id: GymSplit, name: string): ScheduleSlot => ({
+    kind: 'gym',
+    defaultMode: id,
+    title: `${name} + ${step.gymWalk} min brisk walk`,
+    time: `${workoutModeById(id).time} + ${step.gymWalk} min walk`,
+    minutes: step.gymWalk,
+  });
+  const cardio = (title: string): ScheduleSlot => ({
+    kind: 'cardio',
+    defaultMode: 'cardio',
+    title,
+    time: `${step.cardioDay}–${step.cardioDay + 5} min`,
+    minutes: step.cardioDay,
+  });
+  return [
+    cardio('Brisk walk, cycle or swim'),
+    gym('upper-body', 'Upper-body workout'),
+    cardio('Brisk walk or cycling'),
+    { kind: 'rest', title: 'Flex / optional easy walk', time: 'Optional', optional: true, minutes: 20 },
+    gym('lower-body', 'Lower-body workout'),
+    { kind: 'rest', title: 'Flex / optional walk', time: 'Optional', optional: true, minutes: 20 },
+    gym('full-body', 'Full-body workout'),
+  ];
+}
+
+export const SCHEDULE_2027: ScheduleSlot[] = schedule2027For(CARDIO_GOAL);
 
 export const CONSISTENCY_TARGET = 0.85;
 export const HOLIDAY_CARDIO_GOAL = 75;
@@ -176,8 +213,11 @@ export const BLOCKS_2027: readonly YearBlockDef[] = [
 
 export const is2027Plan = (iso: string): boolean => iso >= PLAN_2027_START;
 
-export const scheduleForDate = (iso: string, weekday: number): ScheduleSlot =>
-  (is2027Plan(iso) ? SCHEDULE_2027 : SCHEDULE)[weekday];
+export function scheduleForDate(iso: string, weekday: number): ScheduleSlot {
+  if (!is2027Plan(iso)) return SCHEDULE[weekday];
+  const monday = mondayOf(iso);
+  return schedule2027For(cardioGoalForWeek(monday, addDays(monday, 6)))[weekday];
+}
 
 export function cardioGoalForWeek(mondayIso: string, weekEndIso: string): number {
   if (weekEndIso < PLAN_2027_START) return CARDIO_GOAL;
@@ -200,7 +240,10 @@ export const PROGRESSION_NOTES: readonly string[] = [
 
 export const MISSED_DAY_NOTES: readonly string[] = [
   'Mon/Thu/Sat gym spacing leaves at least 48 hours between every lift, with Wed and Fri as built-in Flex / makeup days.',
-  'Missed a gym day? Shift it onto the next Flex day (Wed or Fri) or pair it with shorter cardio (20–30 min) — never double up two full workouts.',
+  'Missed Monday’s upper body? Do it on Wednesday and keep the rest of the week as planned.',
+  'Missed Thursday’s lower body? Do it on Friday, then swap the weekend: cardio on Saturday, full body on Sunday.',
+  'Missed Saturday’s full body? Do it on Sunday and do Sunday’s cardio on Saturday if you can, or skip it.',
+  'After a Sunday full body, swap Monday and Tuesday: cardio on Monday, upper body on Tuesday. Never double up two workouts in one day.',
   'Aim for ~85% consistency across the year (about 135 gym visits and 45 weeks on cardio target), not 100% perfection.',
   'Skipped 1 gym day (3–5 days off): change nothing and resume right at your last logged weight and reps.',
   'Skipped 7–10 days: keep the same weight and aim for 10 clean reps. Skipped 14+ days: ease in 10–15% lighter for 1–2 sessions.',
@@ -480,7 +523,7 @@ export const TOTAL_SETS = EXERCISES.reduce((n, e) => n + e.sets, 0);
 export const MAX_SETS = 6;
 export const CORE_FAMILY_IDS: ReadonlySet<string> = new Set(EXERCISES.map(e => e.id));
 
-/** Planned working sets for an exercise on `iso`: core lifts use 3 sets starting Jan 1, 2027. */
+/** Planned working sets for an exercise on `iso`: core lifts use 3 sets starting Dec 23, 2026. */
 export function plannedSetsFor(
   ex: Pick<MoveDef, 'id' | 'slot' | 'sets'>,
   iso?: string | null,
@@ -603,7 +646,7 @@ export const ROUTINES: Record<RoutineKey, RoutineDef> = {
     title: 'Upper-body cool-down',
     time: 'About 5 min',
     steps: [
-      { id: 'us-walk', text: 'Easy slow-down walk', detail: '2 minutes (tap + on Watch for your 20 min walk first)', seconds: 120 },
+      { id: 'us-walk', text: 'Easy slow-down walk', detail: '2 minutes (tap + on Watch for your brisk walk first)', seconds: 120 },
       { id: 'us-chest', text: 'Doorway chest stretch', detail: '30 sec', seconds: 30 },
       { id: 'us-lat', text: 'Overhead side reach', detail: '30 sec each side', seconds: 30 },
       { id: 'us-shoulder', text: 'Cross-body shoulder stretch', detail: '30 sec each arm', seconds: 30 },
@@ -627,7 +670,7 @@ export const ROUTINES: Record<RoutineKey, RoutineDef> = {
     title: 'Lower-body cool-down',
     time: 'About 6 min',
     steps: [
-      { id: 'ls-walk', text: 'Easy slow-down walk', detail: '2 minutes (tap + on Watch for your 20 min walk first)', seconds: 120 },
+      { id: 'ls-walk', text: 'Easy slow-down walk', detail: '2 minutes (tap + on Watch for your brisk walk first)', seconds: 120 },
       { id: 'ls-calf', text: 'Calf stretch', detail: '30 sec each leg', seconds: 30 },
       { id: 'ls-quad', text: 'Standing quad stretch', detail: '30 sec each leg', seconds: 30 },
       { id: 'ls-ham', text: 'Seated hamstring stretch', detail: '30 sec each leg', seconds: 30 },

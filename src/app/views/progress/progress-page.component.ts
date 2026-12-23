@@ -4,9 +4,8 @@ import { dayLetter, shortDate } from '../../kit/dates';
 import {
   addDays,
   exerciseHistory,
-  programRows,
+  programRows2026,
   programTotals,
-  programWeek,
   quarterRows,
   weekDates,
   yearMonthRows,
@@ -20,7 +19,6 @@ import {
   EXERCISES,
   GYM_PER_WEEK,
   GYM_SPLITS,
-  WEEKS,
   consistencyGoal,
 } from '../../domain/plan';
 import { WorkoutStateService } from '../../services/workout-state.service';
@@ -65,7 +63,7 @@ const PERIOD_TABS: ReadonlyArray<{ id: ProgressPeriod; label: string }> = [
         aria-label="Progress period"
         data-testid="progress-period"
       >
-        @for (tab of periodTabs; track tab.id) {
+        @for (tab of periodTabs(); track tab.id) {
           <button
             type="button"
             role="tab"
@@ -74,7 +72,7 @@ const PERIOD_TABS: ReadonlyArray<{ id: ProgressPeriod; label: string }> = [
             [class.btn-outline]="period() !== tab.id"
             [attr.aria-selected]="'' + (period() === tab.id)"
             [attr.data-period]="tab.id"
-            (click)="period.set(tab.id)"
+            (click)="pickedPeriod.set(tab.id)"
           >{{ tab.label }}</button>
         }
       </div>
@@ -117,6 +115,7 @@ const PERIOD_TABS: ReadonlyArray<{ id: ProgressPeriod; label: string }> = [
               [year]="2027"
               [currentMonth]="currentMonthKey()"
             />
+            <p class="text-xs opacity-75 m-0">Months use calendar dates. The totals above and the quarters use full weeks, Dec 28, 2026 – Jan 2, 2028.</p>
 
             <details>
               <summary class="text-xs opacity-75 cursor-pointer">Show as a table</summary>
@@ -156,7 +155,7 @@ const PERIOD_TABS: ReadonlyArray<{ id: ProgressPeriod; label: string }> = [
                 <button
                   type="button"
                   class="card bg-base-200/60 hover:bg-base-200 border border-base-300 text-left transition-colors"
-                  (click)="period.set(q.block.label === 'Q1' ? 'Q1' : q.block.label === 'Q2' ? 'Q2' : q.block.label === 'Q3' ? 'Q3' : 'Q4')"
+                  (click)="pickedPeriod.set(q.block.label === 'Q1' ? 'Q1' : q.block.label === 'Q2' ? 'Q2' : q.block.label === 'Q3' ? 'Q3' : 'Q4')"
                 >
                   <div class="card-body p-3 gap-1">
                     <div class="flex items-center justify-between gap-2">
@@ -178,7 +177,7 @@ const PERIOD_TABS: ReadonlyArray<{ id: ProgressPeriod; label: string }> = [
             <div class="card-body p-3.5 gap-1">
               <div class="flex items-baseline justify-between gap-2 flex-wrap">
                 <h2 class="text-base font-bold m-0">{{ block.label }} 2027 · {{ block.title }}</h2>
-                <span class="text-xs opacity-75">{{ formatShort(block.start) }} – {{ formatShort(block.end) }} · {{ block.cardioRange }}</span>
+                <span class="text-xs opacity-75">{{ weekRange() }} · {{ block.cardioRange }}</span>
               </div>
               <p class="text-xs opacity-80 m-0">{{ block.focus }}</p>
             </div>
@@ -191,7 +190,7 @@ const PERIOD_TABS: ReadonlyArray<{ id: ProgressPeriod; label: string }> = [
 
             <div class="calendar">
               <span></span>
-              @for (d of headerDates(); track d) {
+              @for (d of headerDates(); track $index) {
                 <span class="text-xs opacity-70 text-center">{{ letterOf(d) }}</span>
               }
               @for (r of rows(); track r.week) {
@@ -200,7 +199,7 @@ const PERIOD_TABS: ReadonlyArray<{ id: ProgressPeriod; label: string }> = [
                   [class.font-bold]="r.week === currentWeek()"
                   [class.opacity-70]="r.week !== currentWeek()"
                 >{{ r.week }}</span>
-                @for (d of weekOf(r.monday); track d) {
+                @for (d of weekOf(r.monday); track $index) {
                   <wt-day-cell [iso]="d" class="w-full" />
                 }
               }
@@ -347,11 +346,23 @@ const PERIOD_TABS: ReadonlyArray<{ id: ProgressPeriod; label: string }> = [
 export class ProgressPageComponent {
   readonly state = inject(WorkoutStateService);
   readonly cardioGoal = CARDIO_GOAL;
-  readonly periodTabs = PERIOD_TABS;
 
-  readonly period = signal<ProgressPeriod>(
+  private readonly rows2026 = computed<WeekRow[]>(() => {
+    const start = this.state.settings().startDate;
+    return start ? programRows2026(this.state.days(), start) : [];
+  });
+  /** Plans that start in 2027 have no 2026 weeks, so they get no 2026 tab. */
+  readonly periodTabs = computed(() =>
+    this.rows2026().length ? PERIOD_TABS : PERIOD_TABS.filter(t => t.id !== '2026'),
+  );
+
+  readonly pickedPeriod = signal<ProgressPeriod>(
     this.state.today() >= '2027-01-01' ? (`Q${yearQuarter(this.state.today())}` as ProgressPeriod) : '2026',
   );
+  readonly period = computed<ProgressPeriod>(() => {
+    const picked = this.pickedPeriod();
+    return picked === '2026' && !this.rows2026().length ? 'Q1' : picked;
+  });
   readonly exerciseScope = signal<'all' | '2027'>(
     this.state.today() >= '2027-01-01' ? '2027' : 'all',
   );
@@ -372,7 +383,14 @@ export class ProgressPageComponent {
 
   readonly calendarHeading = computed(() => {
     const b = this.activeBlock();
-    return b ? `${b.label} 2027 calendar` : '12-week calendar';
+    return b ? `${b.label} 2027 calendar` : `${this.rows().length}-week calendar`;
+  });
+
+  /** Quarters are whole Monday-to-Sunday weeks, so show the dates they really cover. */
+  readonly weekRange = computed(() => {
+    const rows = this.rows();
+    if (!rows.length) return '';
+    return `${shortDate(rows[0].monday)} – ${shortDate(addDays(rows[rows.length - 1].monday, 6))}`;
   });
 
   readonly currentMonthKey = computed(() => this.state.today().slice(0, 7));
@@ -388,9 +406,7 @@ export class ProgressPageComponent {
     if (p === '2027') return yearRows(days, 2027);
     const q = this.activeQuarter();
     if (q) return quarterRows(days, 2027, q);
-    const start = this.state.settings().startDate;
-    if (!start) return [];
-    return programRows(days, start, WEEKS).slice(0, WEEKS);
+    return this.rows2026();
   });
 
   readonly monthRows = computed(() => yearMonthRows(this.state.days(), 2027));
