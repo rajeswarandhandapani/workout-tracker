@@ -17,7 +17,15 @@ import {
   reminderFor,
 } from '../../domain/logic';
 import type { CustomMoveDef } from '../../domain/models';
-import { SCHEDULE, SCHEDULE_ORDER, WEIGHT_STEPS, customMove } from '../../domain/plan';
+import {
+  PLAN_2027_START,
+  SCHEDULE_ORDER,
+  WEIGHT_STEPS,
+  YEAR_WEEKS,
+  customMove,
+  is2027Plan,
+  scheduleForDate,
+} from '../../domain/plan';
 import { ReminderService } from '../../services/reminder.service';
 import { WorkoutStateService } from '../../services/workout-state.service';
 import { WorkoutStoreService } from '../../services/workout-store.service';
@@ -242,10 +250,21 @@ export class DataPageComponent {
 
   readonly dayChips = SCHEDULE_ORDER.map(d => {
     const dt = fromIso(addDays('2026-11-09', (d + 6) % 7));
+    const slot = scheduleForDate(this.state.today(), d);
+    const kindLabel =
+      slot.defaultMode === 'upper-body'
+        ? 'Upper'
+        : slot.defaultMode === 'lower-body'
+          ? 'Lower'
+          : slot.defaultMode === 'full-body'
+            ? 'Full'
+            : slot.optional && slot.kind === 'rest' && (d === 3 || d === 5)
+              ? 'Flex'
+              : KIND_SHORT[slot.kind];
     return {
       dayIndex: d,
       longName: LONG_DAY.format(dt),
-      label: `${SHORT_DAY.format(dt)} · ${KIND_SHORT[SCHEDULE[d].kind]}`,
+      label: `${SHORT_DAY.format(dt)} · ${kindLabel}`,
     };
   });
 
@@ -336,12 +355,26 @@ export class DataPageComponent {
 
   downloadCalendar(): void {
     const s = this.state.settings();
+    const today = this.state.today();
+    const for2027 = is2027Plan(today) || Boolean(s.startDate && is2027Plan(s.startDate));
+    const calStart = for2027
+      ? s.startDate && is2027Plan(s.startDate)
+        ? s.startDate
+        : PLAN_2027_START
+      : s.startDate;
     downloadFile(
       'workout-reminders.ics',
-      makeCalendar({ startDate: s.startDate, reminder: s.reminder, today: this.state.today() }),
+      makeCalendar({
+        startDate: calStart,
+        reminder: s.reminder,
+        today,
+        ...(for2027 ? { weeks: YEAR_WEEKS } : {}),
+      }),
       'text/calendar',
     );
-    this.toast.show('Calendar reminders downloaded.');
+    this.toast.show(
+      for2027 ? '2027 calendar reminders downloaded (52 weeks).' : 'Calendar reminders downloaded.',
+    );
   }
 
   hasCustomHistory(made: CustomMoveDef): boolean {

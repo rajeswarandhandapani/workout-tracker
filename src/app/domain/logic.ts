@@ -24,8 +24,10 @@ import type {
   ExerciseHistoryPoint,
   GymSplit,
   LastPerformance,
+  MonthRow,
   MoveDef,
   NextSuggestion,
+  QuarterId,
   ReminderSettings,
   SetEntry,
   SplitRoutines,
@@ -45,9 +47,14 @@ import {
   STEP_IDS,
   WEEKS,
   WEIGHT_STEPS,
+  YEAR_WEEKS,
   type ScheduleSlot,
+  cardioGoalForWeek,
+  is2027Plan,
   lookupMove,
+  plannedSetsFor,
   sameFamily,
+  scheduleForDate,
   workoutModeById,
 } from './plan';
 
@@ -61,9 +68,10 @@ export const isGymMode = (mode: DayMode | null | undefined): mode is GymSplit =>
 
 /** The default workout mode for a calendar date from the weekly schedule (null on rest days). */
 export function scheduledModeFor(date: string): DayMode | null {
-  const kind = SCHEDULE[weekdayOf(date)].kind;
-  if (kind === 'gym') return 'full-body';
-  if (kind === 'cardio') return 'cardio';
+  const slot = scheduleForDate(date, weekdayOf(date));
+  if (slot.defaultMode) return slot.defaultMode;
+  if (slot.kind === 'gym') return 'full-body';
+  if (slot.kind === 'cardio') return 'cardio';
   return null;
 }
 
@@ -77,12 +85,14 @@ export function effectiveModeFor(date: string, day: Partial<WorkoutDay> | undefi
 /** Which gym split applies when showing or editing exercises on this day. */
 export function activeGymSplitFor(date: string, day: Partial<WorkoutDay> | undefined): GymSplit {
   if (isGymMode(day?.mode)) return day.mode;
+  const scheduled = scheduledModeFor(date);
+  if (isGymMode(scheduled)) return scheduled;
   return 'full-body';
 }
 
 /** Effective plan slot for a day, preserving weekly schedule copy unless overridden to another mode. */
 export function effectivePlanFor(date: string, day: Partial<WorkoutDay> | undefined): ScheduleSlot {
-  const base = SCHEDULE[weekdayOf(date)];
+  const base = scheduleForDate(date, weekdayOf(date));
   if (day?.rest || !isDayMode(day?.mode) || day.mode === scheduledModeFor(date)) return base;
   const def = workoutModeById(day.mode);
   return {
@@ -186,9 +196,12 @@ export function statusOf(
   if (cardio) return 'cardio';
   if (day?.rest) return 'rest';
   if (iso > today) return 'future';
-  if (iso < today && start && iso >= start && !SCHEDULE[weekdayOf(iso)].optional) return 'missed';
+  if (iso < today && start && iso >= start && !scheduleForDate(iso, weekdayOf(iso)).optional) return 'missed';
   return 'open';
 }
+
+export const weekCardioGoal = (mondayIso: string): number =>
+  cardioGoalForWeek(mondayIso, addDays(mondayIso, 6));
 
 export function weekSummary(days: Record<string, WorkoutDay>, monday: string): { cardio: number; gym: number } {
   const dates = weekDates(monday);
@@ -207,7 +220,7 @@ export function programRows(days: Record<string, WorkoutDay>, start: string, cou
   const total = Math.max(count, latest ? programWeek(latest, start) : 0);
   return Array.from({ length: total }, (_, i) => {
     const monday = addDays(first, i * 7);
-    return { week: i + 1, monday, ...weekSummary(days, monday) };
+    return { week: i + 1, monday, ...weekSummary(days, monday), goal: weekCardioGoal(monday) };
   });
 }
 
@@ -215,8 +228,87 @@ export function programTotals(rows: WeekRow[]): { gym: number; cardio: number; g
   return {
     gym: rows.reduce((n, r) => n + r.gym, 0),
     cardio: rows.reduce((n, r) => n + r.cardio, 0),
-    goalWeeks: rows.filter(r => r.cardio >= CARDIO_GOAL).length,
+    goalWeeks: rows.filter(r => r.cardio >= (r.goal ?? CARDIO_GOAL)).length,
   };
+}
+
+const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+
+export function yearQuarter(iso: string): QuarterId {
+  const month = Number(iso.slice(5, 7));
+  if (month <= 3) return 1;
+  if (month <= 6) return 2;
+  if (month <= 9) return 3;
+  return 4;
+}
+
+export const yearWeekNumber = (iso: string): number =>
+  Math.floor(daysBetween(mondayOf(`${iso.slice(0, 4)}-01-01`), iso) / 7) + 1;
+
+export function quarterOfWeek(mondayIso: string, year: number): QuarterId {
+  const yearStart = `${year}-01-01`;
+  const yearEnd = `${year}-12-31`;
+  if (mondayIso < yearStart) return 1;
+  const thu = addDays(mondayIso, 3);
+  if (thu > yearEnd) return 4;
+  return yearQuarter(thu);
+}
+
+export function yearRows(days: Record<string, WorkoutDay>, year: number): WeekRow[] {
+  const yearEnd = `${year}-12-31`;
+  const rows: WeekRow[] = [];
+  let monday = mondayOf(`${year}-01-01`);
+  let week = 1;
+  while (monday <= yearEnd) {
+    rows.push({
+      week,
+      monday,
+      ...weekSummary(days, monday),
+      goal: weekCardioGoal(monday),
+    });
+    monday = addDays(monday, 7);
+    week += 1;
+  }
+  return rows;
+}
+
+export function quarterRows(days: Record<string, WorkoutDay>, year: number, quarter: QuarterId): WeekRow[] {
+  return yearRows(days, year).filter(r => quarterOfWeek(r.monday, year) === quarter);
+}
+
+export function yearMonthRows(days: Record<string, WorkoutDay>, year: number): MonthRow[] {
+  const rows: MonthRow[] = MONTH_LABELS.map((label, i) => ({
+    month: `${year}-${String(i + 1).padStart(2, '0')}`,
+    label,
+    gym: 0,
+    cardio: 0,
+    activeDays: 0,
+    sets: 0,
+  }));
+  const prefix = `${year}-`;
+  for (const [date, day] of Object.entries(days)) {
+    if (!date.startsWith(prefix)) continue;
+    const idx = Number(date.slice(5, 7)) - 1;
+    const row = rows[idx];
+    if (!row) continue;
+    const done = setsDone(day);
+    const hasCardio = cardioOf(day).length > 0;
+    if (done > 0) row.gym += 1;
+    if (done > 0 || hasCardio) row.activeDays += 1;
+    row.sets += done;
+    row.cardio += moderateMinutes(day);
+  }
+  return rows;
+}
+
+/** Days elapsed since the newest gym session before `beforeIso`, or null if none logged. */
+export function daysSinceLastGym(days: Record<string, WorkoutDay>, beforeIso: string): number | null {
+  const dates = Object.keys(days)
+    .filter(d => d < beforeIso && setsDone(days[d]) > 0)
+    .sort()
+    .reverse();
+  if (!dates.length) return null;
+  return daysBetween(dates[0], beforeIso);
 }
 
 /** The most recent day before `before` with this exercise done. Used to pre-fill the next session. */
@@ -243,12 +335,13 @@ export function lastPerformance(
 export function suggestNext(
   ex: MoveDef,
   last: { effort?: EffortId; sets?: SetEntry[] } | null | undefined,
-  { week = 99, step = 5 }: { week?: number; step?: number } = {},
+  { week = 99, step = 5, date }: { week?: number; step?: number; date?: string } = {},
 ): NextSuggestion | null {
   if (!last?.effort || !last.sets?.length) return null;
   const { effort, sets } = last;
+  const targetSets = plannedSetsFor(ex, date);
   const lowest = Math.min(...sets.map(s => s.value ?? 0));
-  const atTop = sets.length >= ex.sets && lowest >= ex.high;
+  const atTop = sets.length >= targetSets && lowest >= ex.high;
 
   if (!ex.weighted) {
     const bump = ex.unit === 'sec' ? 5 : 1;
@@ -318,16 +411,21 @@ export function setCountFor(day: Partial<WorkoutDay> | undefined, ex: MoveDef, l
   const chosen = day?.gym?.counts?.[ex.id];
   const saved = day?.gym?.sets?.[ex.id] || [];
   const lastTicked = saved.reduce((n, s, i) => (s?.done ? i + 1 : n), 0);
-  return Math.min(MAX_SETS, Math.max(chosen ?? Math.max(ex.sets, last?.sets.length ?? 0), lastTicked));
+  const planned = plannedSetsFor(ex, day?.date);
+  return Math.min(MAX_SETS, Math.max(chosen ?? Math.max(planned, last?.sets.length ?? 0), lastTicked));
 }
 
 /** True when every set reached the top of the range last time. Plank is timed, so it never asks. */
-export const readyToIncrease = (last: { sets?: SetEntry[] } | null | undefined, ex: MoveDef): boolean =>
+export const readyToIncrease = (
+  last: { sets?: SetEntry[] } | null | undefined,
+  ex: MoveDef,
+  date?: string,
+): boolean =>
   Boolean(
     ex.weighted &&
       last &&
       last.sets &&
-      last.sets.length >= ex.sets &&
+      last.sets.length >= plannedSetsFor(ex, date) &&
       (last.sets[last.sets.length - 1].weight ?? 0) > (ex.assisted ? 5 : 0) &&
       last.sets.every(s => (s.value ?? 0) >= ex.high),
   );
@@ -426,24 +524,28 @@ export function makeCalendar({
   startDate,
   reminder = DEFAULT_REMINDER,
   today,
+  weeks,
 }: {
   startDate?: string | null;
   reminder?: Partial<ReminderSettings> | null;
   today: string;
+  weeks?: number;
 }): string {
   const base = ISO.test(startDate ?? '') ? (startDate as string) : today;
-  const firstMonday = mondayOf(base);
+  const is2027 = is2027Plan(base);
+  const anchor = is2027 ? base : mondayOf(base);
+  const count = weeks ?? (is2027 ? YEAR_WEEKS : WEEKS);
   const time = TIME.test(reminder?.time ?? '') ? (reminder?.time as string) : DEFAULT_REMINDER.time;
   const days = Array.isArray(reminder?.days) ? reminder.days : DEFAULT_REMINDER.days;
   return makeKitCalendar({
     prodId: '-//Workout Tracker//EN',
     uidPrefix: 'workout-tracker',
-    startDate: firstMonday,
+    startDate: anchor,
     today,
     time,
     durationMin: 40,
     days,
-    weeks: WEEKS,
+    weeks: count,
     eventFor: iso => {
       const info = reminderFor(iso);
       return { title: info.title, body: info.body };

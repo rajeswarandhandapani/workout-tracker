@@ -46,10 +46,19 @@ import type { WeekRow } from '../../domain/models';
             >{{ bar.row.week }}</text>
           }
 
-          <line [attr.x1]="c.left" [attr.x2]="c.W" [attr.y1]="c.goalY" [attr.y2]="c.goalY" class="goal-line" />
-          <text [attr.x]="c.W" [attr.y]="c.goalY - 5" text-anchor="end" class="axis strong-tick">
-            {{ goal() }} min goal
-          </text>
+          @if (c.isStepped) {
+            <path [attr.d]="c.stepPath" class="goal-line" fill="none" />
+            @for (lbl of c.stepLabels; track lbl.x) {
+              <text [attr.x]="lbl.x" [attr.y]="lbl.y" text-anchor="middle" class="axis strong-tick">
+                {{ lbl.text }}
+              </text>
+            }
+          } @else {
+            <line [attr.x1]="c.left" [attr.x2]="c.W" [attr.y1]="c.goalY" [attr.y2]="c.goalY" class="goal-line" />
+            <text [attr.x]="c.W" [attr.y]="c.goalY - 5" text-anchor="end" class="axis strong-tick">
+              {{ goal() }} min goal
+            </text>
+          }
 
           @for (bar of c.bars; track bar.row.week) {
             <rect
@@ -108,7 +117,8 @@ export class WeeklyBarsChartComponent {
     const left = 34;
     const top = 14;
     const baseline = H - 24;
-    const peak = Math.max(goal, ...rows.map(r => r.cardio));
+    const goals = rows.map(r => r.goal ?? goal);
+    const peak = Math.max(goal, ...rows.map(r => r.cardio), ...goals);
     const step = peak > 300 ? 100 : 50;
     const ceil = Math.ceil((peak + 1) / step) * step;
     const y = (v: number) => baseline - (v / ceil) * (baseline - top);
@@ -130,7 +140,34 @@ export class WeeklyBarsChartComponent {
       };
     });
 
-    return { W, H, left, yTicks, bars, goalY: y(goal) };
+    const uniqueGoals = new Set(goals);
+    const isStepped = rows.length > 0 && uniqueGoals.size > 1;
+    let stepPath = '';
+    const stepLabels: Array<{ x: number; y: number; text: string }> = [];
+    if (isStepped) {
+      const parts: string[] = [];
+      let segStart = 0;
+      for (let i = 0; i < rows.length; i++) {
+        const g = goals[i];
+        const x1 = left + band * i;
+        const x2 = x1 + band;
+        const gy = y(g);
+        if (i === 0) {
+          parts.push(`M${x1},${gy}L${x2},${gy}`);
+        } else {
+          parts.push(`L${x1},${gy}L${x2},${gy}`);
+        }
+        const isLastInSeg = i === rows.length - 1 || goals[i + 1] !== g;
+        if (isLastInSeg) {
+          const midX = left + band * ((segStart + i + 1) / 2);
+          stepLabels.push({ x: midX, y: Math.max(10, gy - 5), text: `${g} min` });
+          segStart = i + 1;
+        }
+      }
+      stepPath = parts.join('');
+    }
+
+    return { W, H, left, yTicks, bars, goalY: y(goal), isStepped, stepPath, stepLabels };
   });
 
   showTip(row: WeekRow, event: PointerEvent): void {
@@ -138,11 +175,12 @@ export class WeeklyBarsChartComponent {
     const svg = box?.querySelector('svg');
     if (!box || !svg) return;
     const p = pointerIn(svg, event);
+    const rowGoal = row.goal ?? this.goal();
     this.tip.set({
       x: Math.max(2, Math.min(p.x + 12, box.clientWidth - 150)),
       y: Math.max(0, p.y - 44),
       title: `Week ${row.week}, from ${shortDate(row.monday)}`,
-      subtitle: `${row.cardio} of ${this.goal()} min`,
+      subtitle: `${row.cardio} of ${rowGoal} min`,
     });
   }
 

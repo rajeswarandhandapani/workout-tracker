@@ -10,9 +10,9 @@ import {
   viewChild,
 } from '@angular/core';
 import { ToastService } from '../../kit/toast.service';
-import { cardioOf, lastCardio, num } from '../../domain/logic';
+import { cardioOf, lastCardio, mondayOf, num, weekCardioGoal } from '../../domain/logic';
 import type { CardioEntry, CardioType, WorkoutDay } from '../../domain/models';
-import { CARDIO_GOAL, CARDIO_TYPES, HEART_RATE, type ScheduleSlot, cardioName } from '../../domain/plan';
+import { CARDIO_TYPES, HEART_RATE, type ScheduleSlot, cardioName } from '../../domain/plan';
 import { WorkoutStateService } from '../../services/workout-state.service';
 
 @Component({
@@ -119,7 +119,7 @@ import { WorkoutStateService } from '../../services/workout-state.service';
         </label>
 
         <p class="text-xs opacity-75 m-0">
-          Moderate range is roughly {{ heartRateRange }}. Gentle walks are saved but not counted toward {{ cardioGoal }} minutes.
+          Moderate range is roughly {{ heartRateRange }}. Gentle walks are saved but not counted toward {{ activeCardioGoal() }} minutes.
         </p>
 
         <button type="button" class="btn btn-primary min-h-11" (click)="log()">
@@ -141,7 +141,7 @@ export class CardioCardComponent {
 
   readonly cardioTypes = CARDIO_TYPES;
   readonly heartRateRange = HEART_RATE;
-  readonly cardioGoal = CARDIO_GOAL;
+  readonly activeCardioGoal = computed(() => weekCardioGoal(mondayOf(this.day().date)));
 
   readonly activityType = signal<CardioType>('walk');
   readonly minutesValue = signal('20');
@@ -162,8 +162,9 @@ export class CardioCardComponent {
 
       const previous = lastCardio(this.state.days(), date);
       const resting = plan.kind === 'rest';
-      this.activityType.set(resting ? 'gentle' : previous?.type ?? 'walk');
-      const startMinutes = resting
+      const postGymWalk = plan.kind === 'gym' && plan.minutes != null;
+      this.activityType.set(resting ? 'gentle' : postGymWalk ? 'walk' : previous?.type ?? 'walk');
+      const startMinutes = resting || postGymWalk
         ? (plan.minutes ?? 20)
         : Math.max(plan.minutes ?? 20, previous?.minutes ?? 0);
       this.minutesValue.set(String(startMinutes));

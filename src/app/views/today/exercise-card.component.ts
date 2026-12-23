@@ -43,6 +43,7 @@ import {
   MAX_SETS,
   alternatesOf,
   gifUrl,
+  plannedSetsFor,
   target,
   videoUrl,
 } from '../../domain/plan';
@@ -323,7 +324,7 @@ const stamp = (seconds: number): string =>
           (click)="addSet()"
         >+ Add set</button>
 
-        @if (count() > activeMove().sets) {
+        @if (count() > plannedSets()) {
           <button
             type="button"
             class="link text-xs opacity-80"
@@ -398,7 +399,8 @@ export class ExerciseCardComponent {
     if (this.swapped()) return ex.family ? `Instead of ${slot.name} · ${ex.family}` : `Instead of ${slot.name}`;
     return ex.family ? `${ex.family} · ${ex.focus}` : ex.focus;
   });
-  readonly targetText = computed(() => target(this.activeMove()));
+  readonly plannedSets = computed(() => plannedSetsFor(this.activeMove(), this.day().date));
+  readonly targetText = computed(() => target({ ...this.activeMove(), sets: this.plannedSets() }));
 
   readonly lastPerf = computed(() =>
     lastPerformance(this.state.days(), this.activeMove().id, this.day().date),
@@ -410,10 +412,12 @@ export class ExerciseCardComponent {
 
   readonly suggestion = computed(() => {
     const start = this.state.settings().startDate;
-    const week = start ? programWeek(this.day().date, start) : 99;
+    const d = this.day().date;
+    const week = start ? programWeek(d, start) : 99;
     return suggestNext(this.activeMove(), this.lastPerf(), {
       week,
       step: this.state.settings().step,
+      date: d,
     });
   });
 
@@ -421,7 +425,7 @@ export class ExerciseCardComponent {
     if (this.suggestion()) return null;
     const ex = this.activeMove();
     const last = this.lastPerf();
-    if (!readyToIncrease(last, ex) || !last) return null;
+    if (!readyToIncrease(last, ex, this.day().date) || !last) return null;
     const lastW = last.sets[last.sets.length - 1].weight ?? 0;
     const step = this.state.settings().step;
     const nextW = ex.assisted ? Math.max(step, lastW - step) : lastW + step;
@@ -456,9 +460,10 @@ export class ExerciseCardComponent {
     const effort = this.currentEffort();
     if (!effort) return '';
     const doneSets = (this.day().gym?.sets?.[ex.id] || []).filter((s): s is SetEntry => Boolean(s && s.done));
+    const d = this.day().date;
     const start = this.state.settings().startDate;
-    const week = start ? programWeek(this.day().date, start) : 99;
-    const next = suggestNext(ex, { sets: doneSets, effort }, { week, step: this.state.settings().step });
+    const week = start ? programWeek(d, start) : 99;
+    const next = suggestNext(ex, { sets: doneSets, effort }, { week, step: this.state.settings().step, date: d });
     return next ? `Next time: ${next.text}` : '';
   });
 

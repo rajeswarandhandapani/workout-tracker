@@ -18,6 +18,7 @@ import {
   cardioOf,
   cleanSettings,
   dayExerciseIds,
+  daysSinceLastGym,
   effectiveModeFor,
   effectivePlanFor,
   isGymMode,
@@ -28,8 +29,10 @@ import {
   scheduledModeFor,
   setCountFor,
   setsDone,
+  weekCardioGoal,
   weekDates,
   withSplitRoutine,
+  yearWeekNumber,
 } from '../../domain/logic';
 import type { CustomKind, DayMode, GymSplit, MoveDef, WorkoutDay } from '../../domain/models';
 import {
@@ -42,7 +45,9 @@ import {
   SAFETY,
   WEEKS,
   WORKOUT_MODES,
+  blockOfDate,
   homeMoveFor,
+  is2027Plan,
   phaseOf,
   workoutModeById,
 } from '../../domain/plan';
@@ -144,12 +149,12 @@ import { RoutineCardComponent } from './routine-card.component';
             <div class="card-body p-3 gap-1">
               <span class="text-xs opacity-75">Cardio this week</span>
               <b class="text-lg tabular-nums" data-testid="week-cardio">
-                {{ weekSum().cardio }} of {{ cardioGoal }} min
+                {{ weekSum().cardio }} of {{ weekGoal() }} min
               </b>
               <progress
                 class="progress progress-primary w-full"
                 [value]="weekSum().cardio"
-                [max]="cardioGoal"
+                [max]="weekGoal()"
                 aria-label="Cardio minutes this week"
               ></progress>
             </div>
@@ -264,6 +269,13 @@ import { RoutineCardComponent } from './routine-card.component';
                 [max]="gymTotalSets() || 1"
               ></progress>
             </div>
+
+            @if (returnTip(); as tip) {
+              <p
+                class="text-xs bg-info/15 border border-info/30 rounded-lg px-2.5 py-2 m-0"
+                data-testid="return-tip"
+              >{{ tip }}</p>
+            }
 
             @if (canSwapToHome() || canRestoreGym()) {
               <div class="flex items-center justify-between gap-2 flex-wrap">
@@ -423,7 +435,7 @@ import { RoutineCardComponent } from './routine-card.component';
 
           @if (!showCardio()) {
             <button type="button" class="btn btn-outline flex-1 min-w-36 min-h-11" (click)="addExtra('cardio')">Add cardio</button>
-          } @else if (state.addingCardioDate() === activeDate() && plan().kind !== 'cardio' && cardioList().length === 0) {
+          } @else if (state.addingCardioDate() === activeDate() && plan().kind !== 'cardio' && !(plan().kind === 'gym' && plan().minutes) && cardioList().length === 0) {
             <button type="button" class="btn btn-outline flex-1 min-w-36 min-h-11" (click)="hideExtra('cardio')">Hide cardio</button>
           }
 
@@ -523,13 +535,31 @@ export class TodayPageComponent {
   });
   readonly gymSectionSubtitle = computed(() => workoutModeById(this.activeGymSplit()).subtitle);
   readonly weekDays = computed(() => weekDates(mondayOf(this.activeDate())));
+  readonly weekGoal = computed(() => weekCardioGoal(mondayOf(this.activeDate())));
   readonly weekSum = computed(() => this.state.activeWeekSummary());
   readonly isPlanDone = computed(() => planDone(this.activeDate(), this.day()));
+
+  readonly returnGapDays = computed(() => daysSinceLastGym(this.state.days(), this.activeDate()));
+  readonly returnTip = computed(() => {
+    if (!this.showGym() || this.gymDoneSets() > 0) return null;
+    const gap = this.returnGapDays();
+    if (gap == null || gap < 7) return null;
+    if (gap >= 14) {
+      return `Welcome back (${gap} days off) — ease back in ~10–15% lighter for 1–2 sessions.`;
+    }
+    return `Welcome back (${gap} days since your last gym visit) — keep your previous weight and aim for 10 clean reps.`;
+  });
 
   readonly weekLine = computed(() => {
     const startDate = this.state.settings().startDate;
     const d = this.activeDate();
     if (!startDate) return '';
+    if (is2027Plan(d)) {
+      const b = blockOfDate(d);
+      const yr = d.slice(0, 4);
+      const wk = yearWeekNumber(d);
+      return b ? `${yr} · ${b.label} · Week ${wk} · ${b.title}` : `${yr} · Week ${wk}`;
+    }
     if (d < startDate) return `The plan starts ${shortDate(startDate)}`;
     const week = programWeek(d, startDate);
     if (week > WEEKS) return `Week ${week}. The 12 weeks are done, so keep the routine going`;
@@ -546,7 +576,11 @@ export class TodayPageComponent {
 
   readonly showCardio = computed(() => {
     const d = this.day();
-    return this.cardioList().length > 0 || (!d.rest && (this.plan().kind === 'cardio' || this.state.addingCardioDate() === d.date));
+    const p = this.plan();
+    return (
+      this.cardioList().length > 0 ||
+      (!d.rest && (p.kind === 'cardio' || (p.kind === 'gym' && Boolean(p.minutes)) || this.state.addingCardioDate() === d.date))
+    );
   });
 
   readonly preRoutineKey = computed<RoutineKey | null>(() => {
@@ -622,7 +656,7 @@ export class TodayPageComponent {
       !g ||
         (g && this.state.addingGymDate() === this.activeDate() && p.kind !== 'gym' && this.gymDoneSets() === 0) ||
         !c ||
-        (c && this.state.addingCardioDate() === this.activeDate() && p.kind !== 'cardio' && this.cardioList().length === 0) ||
+        (c && this.state.addingCardioDate() === this.activeDate() && p.kind !== 'cardio' && !(p.kind === 'gym' && p.minutes) && this.cardioList().length === 0) ||
         this.nothingLogged(),
     );
   });

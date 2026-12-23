@@ -64,6 +64,9 @@ import { WorkoutStateService } from '../../services/workout-state.service';
             <span class="tile-badge" data-testid="tile-badge">{{ badge }}</span>
           }
         </div>
+        @if (needsEffort()) {
+          <span class="text-[11px] font-medium text-primary leading-tight" data-testid="rate-effort-hint">Rate effort</span>
+        }
 
         <div class="tile-dots" aria-hidden="true">
           @for (done of doneStates(); track $index) {
@@ -114,6 +117,9 @@ export class ExerciseTileComponent {
 
   readonly doneCount = computed(() => this.doneStates().filter(Boolean).length);
   readonly allDone = computed(() => this.totalSets() > 0 && this.doneCount() === this.totalSets());
+  readonly needsEffort = computed(
+    () => this.allDone() && !this.day().gym?.effort?.[this.activeMove().id],
+  );
 
   readonly planText = computed(() =>
     target({ ...this.activeMove(), sets: this.totalSets() }),
@@ -121,10 +127,12 @@ export class ExerciseTileComponent {
 
   readonly suggestion = computed(() => {
     const start = this.state.settings().startDate;
-    const week = start ? programWeek(this.day().date, start) : 99;
+    const d = this.day().date;
+    const week = start ? programWeek(d, start) : 99;
     return suggestNext(this.activeMove(), this.lastPerf(), {
       week,
       step: this.state.settings().step,
+      date: d,
     });
   });
 

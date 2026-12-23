@@ -11,15 +11,20 @@ import type {
   GymSplit,
   MoveDef,
   RoutineDef,
+  YearBlockDef,
 } from './models';
 
 export const WEEKS = 12;
+export const YEAR_WEEKS = 52;
 export const CARDIO_GOAL = 150;
 export const GYM_PER_WEEK = 3;
 export const HEART_RATE = '91–127 bpm';
+export const PLAN_2027_START = '2027-01-01';
+export const PLAN_2027_END = '2027-12-31';
 
 export interface ScheduleSlot {
   kind: 'gym' | 'cardio' | 'rest';
+  defaultMode?: DayMode;
   title: string;
   time: string;
   optional?: boolean;
@@ -105,6 +110,101 @@ export const SCHEDULE: ScheduleSlot[] = [
   CARDIO,
   GYM,
   { kind: 'cardio', title: 'Brisk walk, cycle or swim', time: '30 min, if convenient', minutes: 30, optional: true },
+];
+
+// 2027 weekly schedule (effective Jan 1, 2027): Mon Upper+20m, Tue Cardio 45m, Wed Flex,
+// Thu Lower+20m, Fri Flex, Sat Full+20m, Sun Cardio 45m (≥48h between gym days, 150 min/wk cardio).
+export const SCHEDULE_2027: ScheduleSlot[] = [
+  { kind: 'cardio', defaultMode: 'cardio', title: 'Brisk walk, cycle or swim', time: '45–50 min', minutes: 45 },
+  { kind: 'gym', defaultMode: 'upper-body', title: 'Upper-body workout + 20 min walk', time: '30–35 min + 20 min walk', minutes: 20 },
+  { kind: 'cardio', defaultMode: 'cardio', title: 'Brisk walk or cycling', time: '45–50 min', minutes: 45 },
+  { kind: 'rest', title: 'Flex / optional easy walk', time: 'Optional', optional: true, minutes: 20 },
+  { kind: 'gym', defaultMode: 'lower-body', title: 'Lower-body workout + 20 min walk', time: '30–35 min + 20 min walk', minutes: 20 },
+  { kind: 'rest', title: 'Flex / optional walk', time: 'Optional', optional: true, minutes: 20 },
+  { kind: 'gym', defaultMode: 'full-body', title: 'Full-body workout + 20 min walk', time: '35–40 min + 20 min walk', minutes: 20 },
+];
+
+export const CONSISTENCY_TARGET = 0.85;
+export const HOLIDAY_CARDIO_GOAL = 75;
+export const HOLIDAY_WEEKS_2027: ReadonlySet<string> = new Set([
+  '2027-11-22', // Thanksgiving week
+  '2027-12-20', // Christmas week
+  '2027-12-27', // Year-end / New Year week
+]);
+
+export const consistencyGoal = (full: number, rate = CONSISTENCY_TARGET): number =>
+  Math.max(1, Math.round(full * rate));
+
+export const BLOCKS_2027: readonly YearBlockDef[] = [
+  {
+    quarter: 1,
+    label: 'Q1',
+    title: 'Build & balance',
+    start: '2027-01-01',
+    end: '2027-03-31',
+    cardioRange: '100 → 150 min/wk',
+    focus: 'Mon/Thu/Sat Upper/Lower/Full (3 sets on core lifts); add Shoulder Press, Back Extension & Calves; ramp cardio 100 → 125 → 150 min/wk.',
+  },
+  {
+    quarter: 2,
+    label: 'Q2',
+    title: 'Sustain 150+ & variety',
+    start: '2027-04-01',
+    end: '2027-06-30',
+    cardioRange: '150 min/wk',
+    focus: 'Hold 150+ moderate min/wk; mix cycling or swimming once a week; steady +5 lb progression.',
+  },
+  {
+    quarter: 3,
+    label: 'Q3',
+    title: 'Strength & endurance',
+    start: '2027-07-01',
+    end: '2027-09-30',
+    cardioRange: '150 min/wk',
+    focus: 'Consolidate core lift gains; rotate Side plank or Dead bug for core variety; track HR efficiency.',
+  },
+  {
+    quarter: 4,
+    label: 'Q4',
+    title: 'Peak & holiday floor',
+    start: '2027-10-01',
+    end: '2027-12-31',
+    cardioRange: '150 min/wk (75 min holidays)',
+    focus: 'Finish strong; Thanksgiving (Nov 22) and Christmas/New Year (Dec 20, Dec 27) automatically step down to a 75 min holiday floor.',
+  },
+];
+
+export const is2027Plan = (iso: string): boolean => iso >= PLAN_2027_START;
+
+export const scheduleForDate = (iso: string, weekday: number): ScheduleSlot =>
+  (is2027Plan(iso) ? SCHEDULE_2027 : SCHEDULE)[weekday];
+
+export function cardioGoalForWeek(mondayIso: string, weekEndIso: string): number {
+  if (weekEndIso < PLAN_2027_START) return CARDIO_GOAL;
+  if (HOLIDAY_WEEKS_2027.has(mondayIso)) return HOLIDAY_CARDIO_GOAL;
+  if (weekEndIso <= '2027-01-31') return 100;
+  if (weekEndIso <= '2027-02-28') return 125;
+  return CARDIO_GOAL;
+}
+
+export const blockOfDate = (iso: string): YearBlockDef | undefined =>
+  BLOCKS_2027.find(b => iso >= b.start && iso <= b.end);
+
+export const PROGRESSION_NOTES: readonly string[] = [
+  'Main lifts target 3 working sets in 2027 to maintain weekly volume; new accessories (Shoulder press, Back extension, Calf raise) start at 2 sets.',
+  'Double progression: build reps first (10 → 11 → 12), then raise weight by your smallest jump (+5 lb) once every set reaches the top cleanly.',
+  'Always tap an Effort rating (Easy, Good, Hard, Form slipped) after finishing an exercise so the app calculates your next session automatically.',
+  'Assisted pull-up works in reverse: progress by reducing assistance weight by 5 lb once all sets reach 12 controlled reps.',
+  'Plank builds seconds first (up to 40–60 sec per set). Once solid, rotate in Side plank or Dead bug for core variety.',
+];
+
+export const MISSED_DAY_NOTES: readonly string[] = [
+  'Mon/Thu/Sat gym spacing leaves at least 48 hours between every lift, with Wed and Fri as built-in Flex / makeup days.',
+  'Missed a gym day? Shift it onto the next Flex day (Wed or Fri) or pair it with shorter cardio (20–30 min) — never double up two full workouts.',
+  'Aim for ~85% consistency across the year (about 135 gym visits and 45 weeks on cardio target), not 100% perfection.',
+  'Skipped 1 gym day (3–5 days off): change nothing and resume right at your last logged weight and reps.',
+  'Skipped 7–10 days: keep the same weight and aim for 10 clean reps. Skipped 14+ days: ease in 10–15% lighter for 1–2 sessions.',
+  'Thanksgiving (Nov 22) and Christmas/New Year (Dec 20, Dec 27) automatically use a 75 min holiday cardio floor so travel weeks still count as on target.',
 ];
 
 export const SCHEDULE_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
@@ -378,6 +478,17 @@ export const WEIGHT_STEPS = [2.5, 5, 10, 15] as const;
 
 export const TOTAL_SETS = EXERCISES.reduce((n, e) => n + e.sets, 0);
 export const MAX_SETS = 6;
+export const CORE_FAMILY_IDS: ReadonlySet<string> = new Set(EXERCISES.map(e => e.id));
+
+/** Planned working sets for an exercise on `iso`: core lifts use 3 sets starting Jan 1, 2027. */
+export function plannedSetsFor(
+  ex: Pick<MoveDef, 'id' | 'slot' | 'sets'>,
+  iso?: string | null,
+): number {
+  if (!iso || !is2027Plan(iso)) return ex.sets;
+  const root = ex.slot || ex.id;
+  return CORE_FAMILY_IDS.has(root) ? 3 : ex.sets;
+}
 
 export const target = (ex: Pick<MoveDef, 'sets' | 'low' | 'high' | 'unit'>): string =>
   `${ex.sets} × ${ex.low === ex.high ? ex.low : `${ex.low}–${ex.high}`}${ex.unit === 'sec' ? ' sec' : ''}`;

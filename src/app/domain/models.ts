@@ -121,6 +121,28 @@ export interface WeekRow {
   monday: string;
   cardio: number;
   gym: number;
+  goal?: number;
+}
+
+export type QuarterId = 1 | 2 | 3 | 4;
+
+export interface YearBlockDef {
+  quarter: QuarterId;
+  label: string;
+  title: string;
+  start: string;
+  end: string;
+  cardioRange: string;
+  focus: string;
+}
+
+export interface MonthRow {
+  month: string;
+  label: string;
+  gym: number;
+  cardio: number;
+  activeDays: number;
+  sets: number;
 }
 
 export interface LastPerformance {

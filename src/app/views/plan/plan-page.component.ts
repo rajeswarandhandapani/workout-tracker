@@ -1,25 +1,30 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MuscleMapComponent } from '../../components/exercise-art.component';
-import { addDays, fromIso, programWeek, weekdayOf } from '../../domain/logic';
+import { addDays, fromIso, isGymMode, scheduledModeFor, weekdayOf } from '../../domain/logic';
 import {
   ALL_FAMILIES,
+  BLOCKS_2027,
   CARDIO_NOTES,
   CHECK_FIRST,
   EXERCISES,
   FOLLOW_UP,
   FOOD_NOTES,
   GYM_NOTES,
-  PHASES,
+  MISSED_DAY_NOTES,
+  PLAN_2027_START,
+  PROGRESSION_NOTES,
   ROUTINES,
   type RoutineKey,
   SAFETY,
-  SCHEDULE,
+  SCHEDULE_2027,
   SCHEDULE_ORDER,
   SPLIT_EXERCISES,
   WORKOUT_MODES,
   alternatesOf,
+  blockOfDate,
   gifUrl,
   moveById,
+  plannedSetsFor,
   target,
   videoUrl,
   workoutModeById,
@@ -35,7 +40,7 @@ const SHORT_WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MuscleMapComponent],
   template: `
-    <h1 class="text-2xl font-bold tracking-tight">12-week plan</h1>
+    <h1 class="text-2xl font-bold tracking-tight">2027 workout plan</h1>
 
     <nav class="flex flex-wrap gap-1.5" aria-label="Plan sections">
       @for (j of jumps; track j.id) {
@@ -64,16 +69,19 @@ const SHORT_WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
       </div>
     </section>
 
-    <section class="card bg-base-100 border border-base-300 shadow-xs">
+    <section class="card bg-base-100 border border-base-300 shadow-xs" id="plan-quarters">
       <div class="card-body p-4 gap-2">
-        <h2 class="text-base font-bold m-0">Stages</h2>
-        @for (p of phases; track p.from) {
+        <h2 class="text-base font-bold m-0">2027 quarters</h2>
+        @for (b of blocks; track b.quarter) {
           <div
             class="flex flex-col px-2.5 py-2 rounded-lg"
-            [class.bg-primary/10]="currentWeek() >= p.from && currentWeek() <= p.to"
+            [class.bg-primary/10]="activeQuarter() === b.quarter"
           >
-            <strong class="text-sm font-semibold">Weeks {{ p.from }}–{{ p.to }}</strong>
-            <span class="text-sm opacity-85">{{ p.name }}</span>
+            <div class="flex items-baseline justify-between gap-2 flex-wrap">
+              <strong class="text-sm font-semibold">{{ b.label }} · {{ b.title }}</strong>
+              <span class="text-xs opacity-75">{{ b.cardioRange }}</span>
+            </div>
+            <span class="text-sm opacity-85">{{ b.focus }}</span>
           </div>
         }
       </div>
@@ -101,7 +109,7 @@ const SHORT_WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
         </div>
 
         <p class="text-xs opacity-75 m-0">
-          {{ selectedSplitDef().subtitle }}. Switch any day between Cardio, Full body, Upper body, or Lower body on Today.
+          {{ selectedSplitDef().subtitle }}. 3 gym days + 150 min/wk cardio (85% annual target: 135 visits, 45 weeks on target).
         </p>
 
         <div class="overflow-x-auto">
@@ -142,6 +150,28 @@ const SHORT_WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
         <h3 class="text-sm font-bold mt-2 m-0">Each gym visit</h3>
         <ul class="list-disc pl-5 text-sm space-y-1 m-0">
           @for (note of gymNotes; track note) {
+            <li>{{ note }}</li>
+          }
+        </ul>
+      </div>
+    </section>
+
+    <section class="card bg-base-100 border border-base-300 shadow-xs" id="plan-progression">
+      <div class="card-body p-4 gap-2">
+        <h2 class="text-base font-bold m-0">How weight progression works</h2>
+        <ul class="list-disc pl-5 text-sm space-y-1 m-0">
+          @for (note of progressionNotes; track note) {
+            <li>{{ note }}</li>
+          }
+        </ul>
+      </div>
+    </section>
+
+    <section class="card bg-base-100 border border-base-300 shadow-xs" id="plan-missed">
+      <div class="card-body p-4 gap-2">
+        <h2 class="text-base font-bold m-0">Missed days &amp; busy weeks</h2>
+        <ul class="list-disc pl-5 text-sm space-y-1 m-0">
+          @for (note of missedDayNotes; track note) {
             <li>{{ note }}</li>
           }
         </ul>
@@ -247,7 +277,10 @@ export class PlanPageComponent {
 
   readonly jumps = [
     { id: 'plan-schedule', label: 'Schedule' },
+    { id: 'plan-quarters', label: 'Quarters' },
     { id: 'plan-gym', label: 'Gym' },
+    { id: 'plan-progression', label: 'Progression' },
+    { id: 'plan-missed', label: 'Missed days' },
     { id: 'plan-swap', label: 'Alternates' },
     { id: 'plan-warm', label: 'Warm-up' },
     { id: 'plan-cardio', label: 'Cardio' },
@@ -255,14 +288,17 @@ export class PlanPageComponent {
   ];
 
   readonly scheduleRows = SCHEDULE_ORDER.map(d => {
-    const plan = SCHEDULE[d];
+    const plan = SCHEDULE_2027[d];
     const name = SHORT_WEEKDAY.format(fromIso(addDays('2026-11-09', (d + 6) % 7)));
     return { dayIndex: d, dayName: name, title: plan.title, time: plan.time };
   });
 
-  readonly phases = PHASES;
+  readonly blocks = BLOCKS_2027;
   readonly exercises = EXERCISES;
-  readonly selectedSplit = signal<GymSplit>('full-body');
+  readonly selectedSplit = signal<GymSplit>((() => {
+    const mode = scheduledModeFor(this.state.today());
+    return isGymMode(mode) ? mode : 'full-body';
+  })());
   readonly gymSplitDefs = WORKOUT_MODES.filter(
     (m): m is typeof WORKOUT_MODES[number] & { id: GymSplit } => m.kind === 'gym',
   );
@@ -273,6 +309,8 @@ export class PlanPageComponent {
       .filter((m): m is MoveDef => Boolean(m)),
   );
   readonly gymNotes = GYM_NOTES;
+  readonly progressionNotes = PROGRESSION_NOTES;
+  readonly missedDayNotes = MISSED_DAY_NOTES;
   readonly cardioNotes = CARDIO_NOTES;
   readonly foodNotes = FOOD_NOTES;
   readonly followUp = FOLLOW_UP;
@@ -293,10 +331,7 @@ export class PlanPageComponent {
   ).map(([key, label]) => ({ key, label, steps: ROUTINES[key].steps }));
 
   readonly todayWeekday = computed(() => weekdayOf(this.state.today()));
-  readonly currentWeek = computed(() => {
-    const start = this.state.settings().startDate;
-    return start ? programWeek(this.state.today(), start) : 0;
-  });
+  readonly activeQuarter = computed(() => blockOfDate(this.state.today())?.quarter ?? 0);
 
   vUrl(item: MoveDef): string {
     return videoUrl(item);
@@ -307,7 +342,7 @@ export class PlanPageComponent {
   }
 
   targetText(item: MoveDef): string {
-    return target(item);
+    return target({ ...item, sets: plannedSetsFor(item, PLAN_2027_START) });
   }
 
   jumpTo(id: string): void {
