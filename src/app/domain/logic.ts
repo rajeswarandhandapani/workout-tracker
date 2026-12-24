@@ -177,6 +177,10 @@ export function dayExerciseIds(day: Partial<WorkoutDay> | undefined, routine: st
   return [...new Set(ids)];
 }
 
+/** True when a day holds set rows, ticked or not. Unticked rows are weights and reps typed ahead of a set. */
+export const hasSetRows = (day: Partial<WorkoutDay> | undefined): boolean =>
+  Object.values(day?.gym?.sets || {}).some(list => list.length > 0);
+
 export const isEmptyDay = (day: Partial<WorkoutDay> | undefined): boolean =>
   !day?.mode &&
   !setsDone(day) &&
@@ -311,6 +315,12 @@ export function yearMonthRows(days: Record<string, WorkoutDay>, year: number): M
     row.cardio += moderateMinutes(day);
   }
   return rows;
+}
+
+/** The Progress tab that holds this date's week. Tabs use whole weeks, so Dec 28, 2026 is already in Q1. */
+export function progressPeriodFor(iso: string): '2026' | 'Q1' | 'Q2' | 'Q3' | 'Q4' {
+  const monday = mondayOf(iso);
+  return monday < mondayOf('2027-01-01') ? '2026' : `Q${quarterOfWeek(monday, 2027)}`;
 }
 
 /** Days elapsed since the newest gym session before `beforeIso`, or null if none logged. */
@@ -719,6 +729,27 @@ export function cleanSettings(raw: unknown): Partial<WorkoutSettings> {
     };
   }
   return out;
+}
+
+export interface SavedTimer {
+  end: number;
+  total: number;
+  label: string;
+  beep: boolean;
+}
+
+/** Reads a timer saved before a reload. Returns null when it is damaged or already over. */
+export function parseSavedTimer(text: string | null, now: number): SavedTimer | null {
+  try {
+    const t = JSON.parse(text || 'null') as Partial<SavedTimer> | null;
+    if (!t || !Number.isFinite(t.end) || !Number.isFinite(t.total)) return null;
+    const { end, total } = t as SavedTimer;
+    // More time left than the timer ever had means the device clock moved.
+    if (end <= now || end - now > total) return null;
+    return { end, total, label: typeof t.label === 'string' ? t.label : 'Rest', beep: t.beep !== false };
+  } catch {
+    return null;
+  }
 }
 
 export const makeBackup = (

@@ -10,6 +10,7 @@ import { provideServiceWorker } from '@angular/service-worker';
 import { routes } from './app.routes';
 import { ThemeService } from './kit/theme.service';
 import { ReminderService } from './services/reminder.service';
+import { SheetHistoryService } from './services/sheet-history.service';
 import { WorkoutStateService } from './services/workout-state.service';
 import { WorkoutSyncService } from './services/workout-sync.service';
 
@@ -26,6 +27,7 @@ export const appConfig: ApplicationConfig = {
       registrationStrategy: 'registerImmediately',
     }),
     provideAppInitializer(async () => {
+      inject(SheetHistoryService); // Before anything that creates the router.
       inject(ThemeService);
       const state = inject(WorkoutStateService);
       const reminder = inject(ReminderService);

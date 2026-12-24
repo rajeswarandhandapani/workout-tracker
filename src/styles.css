@@ -1,6 +1,16 @@
 /* Workout Tracker layers on top of angular-pwa-kit Tailwind CSS v4 + DaisyUI v5 theme. */
 @import "./app/kit/theme.css";
 
+/* Space between a page's cards. The gap on .app-main only reaches the page element itself. */
+wt-today-page,
+wt-progress-page,
+wt-plan-page,
+wt-data-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 :root {
   --wt-gym: var(--color-info);
   --wt-on-gym: var(--color-info-content);

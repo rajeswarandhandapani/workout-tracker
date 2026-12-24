@@ -148,6 +148,11 @@ export class ExerciseTileComponent {
       if (latest.value != null) return `${latest.value} ${ex.unit}`;
     }
 
+    // A weight or rep count typed ahead of the first set.
+    const typed = this.day().gym?.sets?.[ex.id]?.[0];
+    if (ex.weighted && typed?.weight != null) return `${typed.weight} lb`;
+    if (!ex.weighted && typed?.value != null) return `${typed.value} ${ex.unit}`;
+
     const sug = this.suggestion();
     if (sug) {
       if (ex.weighted && sug.weight != null) return `${sug.weight} lb`;

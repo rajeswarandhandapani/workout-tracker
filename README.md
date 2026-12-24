@@ -1,6 +1,6 @@
 # Workout Tracker (Angular + Tailwind CSS + DaisyUI)
 
-A daily log for a 12-week heart-health plan: three gym days, three cardio days, and one rest day each week. It runs entirely in the browser with no server or account, works offline via `@angular/service-worker`, and keeps all logs on the device in IndexedDB.
+A daily log for a 12-week heart-health plan: three gym days, three cardio days, and one rest day each week. You sign in with an account. Logs are saved on the device in IndexedDB, so the app keeps working offline via `@angular/service-worker`, and they sync to a private cloud sync server when you are online.
 
 *(The original zero-build vanilla JS + `pwa-kit` v1.0.0 checkpoint is preserved on branch `main` at tag `v1-vanilla`.)*
 

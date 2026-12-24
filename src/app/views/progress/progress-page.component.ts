@@ -6,10 +6,10 @@ import {
   exerciseHistory,
   programRows2026,
   programTotals,
+  progressPeriodFor,
   quarterRows,
   weekDates,
   yearMonthRows,
-  yearQuarter,
   yearRows,
 } from '../../domain/logic';
 import type { ExerciseHistoryPoint, MoveDef, QuarterId, WeekRow } from '../../domain/models';
@@ -356,11 +356,10 @@ export class ProgressPageComponent {
     this.rows2026().length ? PERIOD_TABS : PERIOD_TABS.filter(t => t.id !== '2026'),
   );
 
-  readonly pickedPeriod = signal<ProgressPeriod>(
-    this.state.today() >= '2027-01-01' ? (`Q${yearQuarter(this.state.today())}` as ProgressPeriod) : '2026',
-  );
+  /** Null until a tab is chosen, so the page opens on the tab that holds the current week. */
+  readonly pickedPeriod = signal<ProgressPeriod | null>(null);
   readonly period = computed<ProgressPeriod>(() => {
-    const picked = this.pickedPeriod();
+    const picked = this.pickedPeriod() ?? progressPeriodFor(this.state.today());
     return picked === '2026' && !this.rows2026().length ? 'Q1' : picked;
   });
   readonly exerciseScope = signal<'all' | '2027'>(

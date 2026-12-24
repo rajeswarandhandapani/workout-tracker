@@ -585,9 +585,7 @@ export class ExerciseCardComponent {
 
   async commitDrafts(): Promise<void> {
     const ex = this.activeMove();
-    const rows = this.drafts();
-    if (!rows.some(r => r.done) && !this.day().gym?.sets?.[ex.id]?.some(s => s?.done)) return;
-    const entries = rows.map(r => this.toSetEntry(r));
+    const entries = this.drafts().map(r => this.toSetEntry(r));
     await this.state.mutateDay(this.day().date, copy => {
       const gym = this.state.ensureGym(copy);
       gym.sets[ex.id] = entries;
@@ -654,13 +652,7 @@ export class ExerciseCardComponent {
       r.done ? r : { ...r, weightStr: String(nextW), valueStr: String(ex.low) },
     );
     this.drafts.set(updated);
-    if (updated.some(r => r.done)) {
-      const entries = updated.map(r => this.toSetEntry(r));
-      void this.state.mutateDay(this.day().date, copy => {
-        const gym = this.state.ensureGym(copy);
-        gym.sets[ex.id] = entries;
-      });
-    }
+    void this.commitDrafts();
     this.toast.show(`Set to ${nextW} lb × ${ex.low}.`);
   }
 

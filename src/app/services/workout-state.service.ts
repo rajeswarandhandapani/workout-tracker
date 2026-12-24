@@ -3,6 +3,7 @@ import { ToastService } from '../kit/toast.service';
 import {
   DEFAULT_REMINDER,
   activeGymSplitFor,
+  hasSetRows,
   isEmptyDay,
   localToday,
   mondayOf,
@@ -169,7 +170,7 @@ export class WorkoutStateService {
     const copy: WorkoutDay = structuredClone(this.days()[dateIso] ?? { date: dateIso });
     mutator(copy);
     this.days.set({ ...this.days(), [dateIso]: copy });
-    if (isEmptyDay(copy)) {
+    if (isEmptyDay(copy) && !hasSetRows(copy)) {
       try {
         await this.store.deleteDay(dateIso);
       } catch {

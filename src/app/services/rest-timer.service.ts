@@ -1,6 +1,9 @@
 // Countdown rest/hold timer with Wake Lock, 880 Hz double beep, and ±15s / Skip controls.
 
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { type SavedTimer, parseSavedTimer } from '../domain/logic';
+
+const STORAGE_KEY = 'workout-tracker-timer';
 
 const stamp = (seconds: number): string =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -35,22 +38,21 @@ export class RestTimerService {
         document.removeEventListener('visibilitychange', onVis);
         this.stop();
       });
+      this.resume();
     }
   }
 
   start(seconds: number, { beep = true, label = 'Rest' }: { beep?: boolean; label?: string } = {}): void {
     this.beepOn = beep;
     this.label.set(label);
-    if (beep && typeof AudioContext !== 'undefined') {
-      try {
-        this.audio ??= new AudioContext();
-        this.audio.resume();
-      } catch {
-        this.audio = null;
-      }
-    }
+    this.prepareAudio();
     this.total = seconds * 1000;
     this.end = Date.now() + this.total;
+    this.save();
+    this.run();
+  }
+
+  private run(): void {
     this.running.set(true);
     this.update();
     if (this.ticker) clearInterval(this.ticker);
@@ -58,10 +60,45 @@ export class RestTimerService {
     this.keepAwake(true);
   }
 
+  /** Picks up a timer that was running when the page reloaded or the phone closed the app. */
+  private resume(): void {
+    let saved: SavedTimer | null = null;
+    try {
+      saved = parseSavedTimer(localStorage.getItem(STORAGE_KEY), Date.now());
+      if (!saved) localStorage.removeItem(STORAGE_KEY);
+    } catch {}
+    if (!saved) return;
+    this.end = saved.end;
+    this.total = saved.total;
+    this.beepOn = saved.beep;
+    this.label.set(saved.label);
+    this.run();
+    // Browsers only allow sound after a tap, so get the beep ready on the next one.
+    document.addEventListener('pointerdown', () => this.prepareAudio(), { once: true });
+  }
+
+  private save(): void {
+    const timer: SavedTimer = { end: this.end, total: this.total, label: this.label(), beep: this.beepOn };
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(timer));
+    } catch {}
+  }
+
+  private prepareAudio(): void {
+    if (!this.beepOn || typeof AudioContext === 'undefined') return;
+    try {
+      this.audio ??= new AudioContext();
+      this.audio.resume();
+    } catch {
+      this.audio = null;
+    }
+  }
+
   adjust(deltaSeconds: number): void {
     if (!this.running()) return;
     this.end = Math.max(Date.now() + 1000, this.end + deltaSeconds * 1000);
     this.total = Math.max(this.total, this.end - Date.now());
+    this.save();
     this.update();
   }
 
@@ -71,6 +108,9 @@ export class RestTimerService {
       this.ticker = null;
     }
     this.running.set(false);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {}
     this.keepAwake(false);
   }
 
