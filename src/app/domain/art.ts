@@ -24,7 +24,8 @@ export interface PoseInput {
   foot2?: Vec2;
   toe?: number;
   toe2?: number;
-  flip?: boolean;
+  /** Places the elbow directly, for an arm that points partly at the viewer. */
+  elbow?: Vec2;
 }
 
 export interface SolvedPose extends PoseInput {
@@ -42,17 +43,23 @@ export interface SolvedPose extends PoseInput {
   an2?: Vec2;
 }
 
-type Muscle = 'chest' | 'shoulders' | 'triceps' | 'back' | 'core' | 'glutes' | 'quads' | 'hamstrings' | 'calves' | 'hips' | 'sides';
+type Muscle = 'chest' | 'shoulders' | 'triceps' | 'back' | 'core' | 'glutes' | 'quads' | 'hamstrings' | 'calves' | 'hips' | 'sides' | 'lower-back';
+
+/** Equipment behind and in front of the person. */
+interface Drawing {
+  back: SvgSpec[];
+  front: SvgSpec[];
+}
 
 interface SceneDef {
   poses: PoseInput[];
   hold?: boolean;
   arrow?: [Vec2, Vec2];
-  /** Muscles to highlight. Setting this draws the detailed figure instead of the simple one. */
-  works?: Muscle[];
+  /** Muscles to highlight. */
+  works: Muscle[];
   /** Pose values that follow a curve, for joints that turn around a fixed machine pivot. */
   track?: (t: number) => Partial<PoseInput>;
-  draw: (p: SolvedPose, t: number) => { back: SvgSpec[]; front: SvgSpec[] };
+  draw: (p: SolvedPose, t: number) => Drawing;
   extra?: (p: SolvedPose) => SvgSpec[];
   /** Draws the scene at this size, standing on the same floor, to leave room for the caption. */
   scale?: number;
@@ -66,6 +73,8 @@ interface FrontPose {
   lean?: number;
   /** Elbow and hand of the left arm, then the right. Shorter arms look like they point at the viewer. */
   arms: [[Vec2, Vec2], [Vec2, Vec2]];
+  /** Ankles, when not standing on the floor. */
+  feet?: [Vec2, Vec2];
   /** Set when the right arm only helps, so just the left one is highlighted. */
   leftOnly?: boolean;
 }
@@ -79,6 +88,8 @@ interface FrontScene {
   cycle?: undefined;
   /** Equipment held in the hands. */
   held?: (p: FrontPose, t: number) => SvgSpec[];
+  /** Equipment behind the body. */
+  back?: () => SvgSpec[];
 }
 
 const G = 168; // floor height
@@ -121,7 +132,7 @@ function solve(pose: PoseInput): SolvedPose {
     hip,
     sh,
     up,
-    rear: pose.flip ? [-rear[0], -rear[1]] : rear,
+    rear,
     head: pose.head || add(sh, up, BODY.neck),
     el: [0, 0],
     ha: [0, 0],
@@ -129,8 +140,8 @@ function solve(pose: PoseInput): SolvedPose {
     an: [0, 0],
   };
   const a = limb(sh, pose.hand, BODY.upper, BODY.fore, arm);
-  p.el = a.mid;
-  p.ha = a.end;
+  p.el = pose.elbow ?? a.mid;
+  p.ha = pose.elbow ? pose.hand : a.end;
   const l = limb(hip, pose.foot, BODY.thigh, BODY.shin, leg);
   p.kn = l.mid;
   p.an = l.end;
@@ -168,9 +179,6 @@ const floorBar = (a: number, b: number) => frame([a, G - 2], [b, G - 2], 7);
 /** A point along the torso, `off` units towards the back (or the chest if negative). */
 const along = (p: SolvedPose, f: number, off = 0): Vec2 =>
   add(add(p.hip, p.up, BODY.torso * f), p.rear, off);
-const backPad = (p: SolvedPose, from = 0.08, to = 0.98, off = 13) =>
-  pad(along(p, from, off), along(p, to, off));
-
 function stack(x: number, t: number, top = 34): { parts: SvgSpec[]; lid: Vec2 } {
   const plate = 7;
   const count = 10;
@@ -212,35 +220,6 @@ function bench(x1: number, x2: number, y: number): SvgSpec[] {
     pad([x1, y], [x2, y], 12),
   ];
 }
-
-function figure(p: SolvedPose): SvgSpec[] {
-  const toe = rad(p.toe ?? 0);
-  const out: SvgSpec[] = [];
-  const tip = (an: Vec2, deg = toe) => add(an, [Math.cos(deg), Math.sin(deg)], BODY.toe);
-  if (p.an2 && p.kn2) {
-    out.push(
-      ln(p.hip, p.kn2, 'art-far', 13),
-      ln(p.kn2, p.an2, 'art-far', 10),
-      ln(p.an2, tip(p.an2, rad(p.toe2 ?? 0)), 'art-far', 7.5),
-    );
-  }
-  if (p.ha2 && p.el2) {
-    out.push(ln(p.sh, p.el2, 'art-far', 8.5), ln(p.el2, p.ha2, 'art-far', 7.5));
-  }
-  out.push(
-    ln(p.hip, p.kn, 'art-body', 14),
-    ln(p.kn, p.an, 'art-body', 11),
-    ln(p.an, tip(p.an), 'art-body', 8),
-  );
-  out.push(ln(p.hip, p.sh, 'art-body', 18));
-  out.push(dot(p.head, BODY.head, 'art-body-fill'));
-  return out;
-}
-
-const arm = (p: SolvedPose): SvgSpec[] => [
-  ln(p.sh, p.el, 'art-body art-arm', 9.5),
-  ln(p.el, p.ha, 'art-body art-arm', 8.5),
-];
 
 /* ---------- Detailed figure ---------- */
 
@@ -347,6 +326,7 @@ function muscleGlow(p: SolvedPose, works: Muscle[], t: number, layer: 'torso' | 
     const shapes: Partial<Record<Muscle, Vec2[]>> = {
       chest: [q(1, -2), q(0.96, -7), q(0.8, -11), q(0.58, -9.6), q(0.52, -5), q(0.6, 0), q(0.8, 1)],
       back: [q(0.94, 7), q(0.68, 9.4), q(0.4, 7.4), q(0.22, 5.4), q(0.3, 1), q(0.52, -3.5), q(0.8, -4)],
+      'lower-back': [q(0.52, 8), q(0.28, 7.4), q(0.06, 8), q(0.06, 2.6), q(0.28, 2.4), q(0.48, 3.4)],
       core: [q(0.6, -9.2), q(0.32, -8.4), q(0.1, -7.6), q(0.12, -2), q(0.36, -1), q(0.58, -3.4)],
       glutes: [q(0.14, 8), q(-0.04, 9.4), q(-0.18, 6), q(-0.18, 0), q(-0.04, 1), q(0.08, 3.4)],
       quads: [e(0.2, -6.5), e(0.5, -8.6), e(0.8, -7.2), e(0.96, -4), e(0.8, -1), e(0.45, -0.8)],
@@ -372,7 +352,7 @@ function muscleGlow(p: SolvedPose, works: Muscle[], t: number, layer: 'torso' | 
 /* ---------- Front view ---------- */
 
 const FRONT = { shoulder: 13.5, hip: 5.5 };
-const frontUp = (p: FrontPose): Vec2 => [Math.sin(rad(p.lean ?? 0)), -Math.cos(rad(p.lean ?? 0))];
+const frontUp = (p: Pick<FrontPose, 'lean'>): Vec2 => [Math.sin(rad(p.lean ?? 0)), -Math.cos(rad(p.lean ?? 0))];
 /** A point on the torso, `f` of the way up and `x` to the viewer's right. */
 const frontAt = (p: FrontPose, f: number, x: number): Vec2 => {
   const up = frontUp(p);
@@ -389,10 +369,12 @@ function frontFigure(p: FrontPose, works: Muscle[], effort: number, held: SvgSpe
   ];
   const glow = glowAt(effort);
   const leg = (side: -1 | 1): SvgSpec[] => {
-    const hip: Vec2 = [p.hip[0] + side * FRONT.hip, p.hip[1]];
-    const an: Vec2 = [p.hip[0] + side * 11, G - 6];
+    const hip: Vec2 = p.feet ? q(0, side * FRONT.hip) : [p.hip[0] + side * FRONT.hip, p.hip[1]];
+    const an: Vec2 = p.feet?.[side < 0 ? 0 : 1] ?? [p.hip[0] + side * 11, G - 6];
     const kn = mid(hip, an, 0.52);
-    const at = (x: number, y: number): Vec2 => [an[0] + side * x, an[1] - y];
+    const out = beside(kn, an); // positive is to the viewer's left of a hanging leg
+    const n = Math.hypot(an[0] - kn[0], an[1] - kn[1]);
+    const at = (x: number, y: number): Vec2 => out(1 - y / n, -side * x);
     return [
       path(flesh(kn, an, 5.4, 3.5, 1.6, 1.6), 'art-skin'),
       path(flesh(hip, kn, 8, 5.6, 1, 1), 'art-skin'),
@@ -440,40 +422,67 @@ const cushion = (a: Vec2, b: Vec2, w: number, light: Vec2): SvgSpec[] => [
 const backCushion = (p: SolvedPose, from = 0.1, to = 1.02): SvgSpec[] =>
   cushion(along(p, from, 13), along(p, to, 13), 12, [-p.rear[0], -p.rear[1]]);
 
-const seat = (x1: number, x2: number, y: number, postX: number): SvgSpec[] => [
-  frame([postX, y], [postX, G - 1]),
-  pad([x1, y], [x2, y], 12),
-];
-
 const shinBack = (p: SolvedPose): Vec2 => {
   const v: Vec2 = [p.an[0] - p.kn[0], p.an[1] - p.kn[1]];
   const n = Math.hypot(...v) || 1;
   return [-v[1] / n, v[0] / n];
 };
 
-const pulldownMachine = (_p: SolvedPose, t: number, handle: Vec2) => {
-  const s = stack(172, t, 26);
-  const top: Vec2 = [185, 20];
+/** Direction of a bar that runs away from the viewer. */
+const DEPTH: Vec2 = [0.85, -0.53];
+
+function legPressMachine(p: SolvedPose, t: number): Drawing {
+  const s = stack(8, t);
+  const carriage = add(p.hip, [-2, 27]);
   return {
     back: [
-      floorBar(70, 200),
+      floorBar(10, 196),
       ...s.parts,
-      frame([185, 20], [108, 20], 8),
-      ...seat(76, 110, 143, 94),
-      frame([146, 104], [146, G - 2], 6),
-      frame([146, 104], [126, 104], 5),
-      pad([106, 104], [126, 104], 11),
-      cable([handle[0], handle[1]], [118, 22], top, s.lid),
-      pulley([118, 22]),
-      pulley(top),
+      cable(carriage, [168, 139], [48, 158], [48, 31], [21, 31], s.lid),
+      pulley([168, 139]),
+      pulley([48, 158]),
+      frame([34, 34], [48, 34], 6),
+      pulley([48, 34]),
+      frame([62, 147], [62, G - 2], 6),
+      frame([56, 148], [182, 128.5], 7),
+      frame([180, 80], [182, G - 2], 7),
+      lever(add(p.hip, [-16, 18]), carriage, 8),
+      lever(add(p.hip, [10, 16]), carriage, 8),
+      ...cushion(add(p.hip, [-14, 17]), add(p.hip, [16, 13]), 12, [0, -1]),
+      ...backCushion(p),
     ],
-    front: [] as SvgSpec[],
+    front: [
+      ...cushion([172, 76], [175, 128], 8, [-1, 0]),
+      lever(add(p.hip, [10, 16]), p.ha, 4),
+      grip(add(p.ha, [-5, 1]), add(p.ha, [6, -1]), 6),
+    ],
   };
-};
+}
+
+/** `bar` draws the wide bar, otherwise a single handle. */
+function pulldownMachine(p: SolvedPose, t: number, bar: boolean): Drawing {
+  const s = stack(180, t, 36);
+  return {
+    back: [
+      floorBar(66, 208),
+      ...s.parts,
+      frame([193, 32], [112, 32], 8),
+      frame([148, 112], [148, G - 2], 6),
+      frame([148, 112], [122, 112], 5),
+      frame([94, 146], [94, G - 2], 7),
+      ...cushion([76, 146], [110, 146], 12, [0, -1]),
+      cable(add(p.ha, DEPTH, 3), [118, 35], [193, 35], s.lid),
+      pulley([118, 34]),
+      pulley([193, 34]),
+      ...(bar ? [grip(p.ha, add(p.ha, DEPTH, 20), 5)] : []),
+    ],
+    front: [...cushion([113, 112], [127, 112], 11, [0, -1]), bar ? grip(add(p.ha, DEPTH, -12), p.ha, 5) : grip(add(p.ha, [-7, 0]), add(p.ha, [7, 0]), 6)],
+  };
+}
 
 /* ---------- Warm-up and stretch scenes, shared between routines ---------- */
 
-const nothing = (): { back: SvgSpec[]; front: SvgSpec[] } => ({ back: [], front: [] });
+const nothing = (): Drawing => ({ back: [], front: [] });
 const post = (x: number): SvgSpec => frame([x, 36], [x, G - 2], 7);
 
 /** A dashed loop showing the path of a circling joint. */
@@ -699,33 +708,7 @@ const SCENES: Record<string, SceneDef | FrontScene> = {
     ],
     arrow: [[118, 34], [88, 38]],
     works: ['quads', 'glutes'],
-    draw: (p, t) => {
-      const s = stack(8, t);
-      const carriage = add(p.hip, [-2, 27]);
-      return {
-        back: [
-          floorBar(10, 196),
-          ...s.parts,
-          cable(carriage, [168, 139], [48, 158], [48, 31], [21, 31], s.lid),
-          pulley([168, 139]),
-          pulley([48, 158]),
-          frame([34, 34], [48, 34], 6),
-          pulley([48, 34]),
-          frame([62, 147], [62, G - 2], 6),
-          frame([56, 148], [182, 128.5], 7),
-          frame([180, 80], [182, G - 2], 7),
-          lever(add(p.hip, [-16, 18]), carriage, 8),
-          lever(add(p.hip, [10, 16]), carriage, 8),
-          ...cushion(add(p.hip, [-14, 17]), add(p.hip, [16, 13]), 12, [0, -1]),
-          ...backCushion(p),
-        ],
-        front: [
-          ...cushion([172, 76], [175, 128], 8, [-1, 0]),
-          lever(add(p.hip, [10, 16]), p.ha, 4),
-          grip(add(p.ha, [-5, 1]), add(p.ha, [6, -1]), 6),
-        ],
-      };
-    },
+    draw: legPressMachine,
   },
   'chest-press': {
     poses: [
@@ -770,26 +753,7 @@ const SCENES: Record<string, SceneDef | FrontScene> = {
     ],
     arrow: [[146, 56], [146, 88]],
     works: ['back'],
-    draw: (p, t) => {
-      const s = stack(180, t, 36);
-      const depth: Vec2 = [0.85, -0.53]; // the bar runs away from the viewer
-      return {
-        back: [
-          floorBar(66, 208),
-          ...s.parts,
-          frame([193, 32], [112, 32], 8),
-          frame([148, 112], [148, G - 2], 6),
-          frame([148, 112], [122, 112], 5),
-          frame([94, 146], [94, G - 2], 7),
-          ...cushion([76, 146], [110, 146], 12, [0, -1]),
-          cable(add(p.ha, depth, 3), [118, 35], [193, 35], s.lid),
-          pulley([118, 34]),
-          pulley([193, 34]),
-          grip(p.ha, add(p.ha, depth, 20), 5),
-        ],
-        front: [...cushion([113, 112], [127, 112], 11, [0, -1]), grip(add(p.ha, depth, -12), p.ha, 5)],
-      };
-    },
+    draw: (p, t) => pulldownMachine(p, t, true),
   },
   'seated-row': {
     poses: [
@@ -860,25 +824,33 @@ const SCENES: Record<string, SceneDef | FrontScene> = {
     },
   },
   'leg-extension': {
-    poses: [
-      { hip: [68, 118], lean: -14, hand: [90, 128], foot: [98, 152], toe: 10 },
-      { hip: [68, 118], lean: -14, hand: [90, 128], foot: [135, 118], toe: -70 },
-    ],
-    arrow: [[122, 162], [150, 132]],
+    poses: [{ hip: [68, 118], lean: -14, hand: [78, 111], foot: [94, 150] }],
+    arrow: [[126, 160], [152, 132]],
+    works: ['quads'],
+    track: t => {
+      const deg = 100 - 94 * t;
+      return { foot: orbit([102, 118], 32.8, deg), toe: deg - 82 };
+    },
     draw: (p, t) => {
-      const s = stack(4, t);
-      const roller = add(p.an, shinBack(p), -11);
+      const s = stack(8, t);
       const cam: Vec2 = [102, 118];
+      const roller = add(mid(p.kn, p.an, 0.84), shinBack(p), -10.5);
       return {
         back: [
-          floorBar(8, 170),
+          floorBar(8, 150),
           ...s.parts,
-          ...seat(50, 104, 133, 72),
-          backPad(p),
-          cable(s.lid, [17, 30], [34, 32], cam),
+          cable(s.lid, [21, 31], [42, 31], [42, 158], cam),
+          frame([34, 34], [42, 34], 6),
+          pulley([42, 34]),
+          pulley([42, 158]),
+          frame([72, 134], [72, G - 2], 7),
+          ...cushion([52, 134], [94, 134], 12, [0, -1]),
+          ...backCushion(p),
           lever(cam, roller, 6),
+          dot(cam, 9, 'art-pulley'),
+          dot(roller, 7, 'art-pad-fill'),
         ],
-        front: [dot(roller, 8, 'art-pad-fill'), dot(cam, 6, 'art-pulley'), grip(add(p.ha, [-4, 0]), add(p.ha, [5, 0]))],
+        front: [lever([80, 130], p.ha, 4), grip(add(p.ha, [-5, 0]), add(p.ha, [6, 0]), 6)],
       };
     },
   },
@@ -890,10 +862,11 @@ const SCENES: Record<string, SceneDef | FrontScene> = {
   },
   'hack-squat': {
     poses: [
-      { hip: [106, 112], sh: [72, 81], hand: [106, 84], foot: [160, 146], toe: -28, arm: 1 },
-      { hip: [128, 128], sh: [94, 97], hand: [128, 100], foot: [160, 146], toe: -28, arm: 1 },
+      { hip: [106, 112], sh: [72, 81], hand: [102, 82], foot: [160, 146], toe: -28 },
+      { hip: [128, 132], sh: [94, 101], hand: [124, 102], foot: [160, 146], toe: -28 },
     ],
-    arrow: [[122, 60], [148, 84]],
+    arrow: [[122, 54], [148, 78]],
+    works: ['quads', 'glutes'],
     draw: p => ({
       back: [
         floorBar(16, 196),
@@ -901,293 +874,367 @@ const SCENES: Record<string, SceneDef | FrontScene> = {
         frame([30, 76], [30, G - 2], 7),
         frame([170, 150], [170, G - 2], 7),
         lever(along(p, 0.4, 13), along(p, 0.4, 25), 7),
-        backPad(p, 0, 0.98, 12),
-        pad(along(p, 1.02, 1), along(p, 1.02, -9), 9),
+        ...backCushion(p, 0, 0.98),
+        lever(along(p, 0.98, 14), p.ha, 4),
       ],
-      front: [pad([151, 160], [187, 139], 7), grip(add(p.ha, [-4, -4]), add(p.ha, [4, 4]))],
+      front: [pad([151, 160], [187, 139], 7), pad(along(p, 1.12, 5), along(p, 1.12, -5), 7), grip(add(p.ha, [-4, -4]), add(p.ha, [4, 4]), 6)],
     }),
   },
   'goblet-squat': {
     poses: [
-      { hip: [106, 96], lean: 4, hand: [128, 62], foot: [114, 160], arm: 1 },
-      { hip: [84, 128], lean: 30, hand: [130, 94], foot: [114, 160], arm: 1 },
+      { hip: [112, 96], lean: 3, hand: [130, 66], foot: [112, 162] },
+      { hip: [88, 130], lean: 28, hand: [126, 104], foot: [112, 162] },
     ],
-    arrow: [[160, 84], [160, 122]],
-    draw: () => ({ back: [], front: [] }),
-    extra: p => dumbbell(add(p.ha, [2, 0]), 90, 20),
+    arrow: [[166, 84], [166, 122]],
+    works: ['quads', 'glutes'],
+    scale: 0.9,
+    draw: nothing,
+    extra: p => dumbbell(add(p.ha, [3, 0]), 90, 20),
   },
   'step-up': {
     poses: [
-      { hip: [100, 106], lean: 8, hand: [108, 150], foot: [146, 141], foot2: [80, 160], leg2: -1, arm: -1 },
-      { hip: [146, 76], lean: 2, hand: [154, 122], foot: [146, 141], foot2: [124, 116], leg2: 1, toe2: 40, arm: -1 },
+      { hip: [100, 98], lean: 10, hand: [110, 99], foot: [140, 142], foot2: [86, 161], toe2: 8 },
+      { hip: [142, 77], lean: 1, hand: [146, 78], foot: [140, 142], foot2: [132, 135], toe2: 24 },
     ],
     arrow: [[66, 100], [90, 66]],
+    works: ['quads', 'glutes'],
+    scale: 0.82,
     draw: () => ({ back: [box(118, 148, 66, 20, 'art-pad-fill', 3)], front: [] }),
     extra: p => dumbbell(add(p.ha, [0, 3]), 0, 18),
   },
   'db-bench': {
     poses: [
-      { hip: [122, 106], lean: -90, hand: [76, 78], foot: [168, 162], arm: -1, flip: true },
-      { hip: [122, 106], lean: -90, hand: [76, 58], foot: [168, 162], arm: -1, flip: true },
+      { hip: [122, 104], lean: -90, hand: [90, 82], foot: [146, 161] },
+      { hip: [122, 104], lean: -90, hand: [78, 57], foot: [146, 161] },
     ],
     arrow: [[44, 80], [44, 50]],
+    works: ['chest', 'shoulders', 'triceps'],
     draw: () => ({ back: bench(40, 142, 120), front: [] }),
     extra: p => dumbbell(add(p.ha, [0, -2]), 0, 20),
   },
   'cable-press': {
     poses: [
-      { hip: [108, 102], lean: 10, hand: [134, 66], foot: [140, 160], foot2: [68, 160], leg2: -1, toe2: 0 },
-      { hip: [108, 102], lean: 14, hand: [166, 58], foot: [140, 160], foot2: [68, 160], leg2: -1, toe2: 0 },
+      { hip: [108, 100], lean: 8, hand: [132, 70], foot: [130, 162], foot2: [86, 161], toe2: 8 },
+      { hip: [108, 100], lean: 12, hand: [164, 60], foot: [130, 162], foot2: [86, 161], toe2: 8 },
     ],
-    arrow: [[150, 38], [182, 38]],
+    arrow: [[150, 36], [182, 36]],
+    works: ['chest', 'shoulders', 'triceps'],
+    scale: 0.9,
     draw: (p, t) => {
       const s = stack(6, t, 36);
       return {
         back: [floorBar(4, 38), ...s.parts, pulley([34, 64]), cable(s.lid, [19, 40], [34, 40], [34, 64], p.ha)],
-        front: [grip(add(p.ha, [0, -7]), add(p.ha, [0, 7]))],
+        front: [grip(add(p.ha, [0, -7]), add(p.ha, [0, 7]), 6)],
       };
     },
   },
   'incline-pushup': {
     poses: [
-      { hip: [90, 130], sh: [132, 110], hand: [148, 124], foot: [30, 158], arm: 1, toe: 70 },
-      { hip: [82, 117], sh: [119, 88], hand: [148, 124], foot: [30, 158], arm: 1, toe: 70 },
+      { hip: mid([42, 154], [136, 103], 0.6), sh: [136, 103], hand: [150, 122], foot: [42, 154], toe: 64 },
+      { hip: mid([42, 154], [124, 82], 0.6), sh: [124, 82], hand: [150, 122], foot: [42, 154], toe: 58 },
     ],
-    arrow: [[96, 84], [96, 56]],
-    draw: () => ({ back: bench(128, 204, 133), front: [] }),
+    arrow: [[92, 84], [92, 56]],
+    works: ['chest', 'shoulders', 'triceps'],
+    draw: () => ({ back: bench(134, 204, 133), front: [] }),
   },
   'single-arm-pulldown': {
     poses: [
-      { hip: [92, 130], lean: -6, hand: [116, 46], foot: [132, 162] },
-      { hip: [92, 130], lean: -6, hand: [110, 98], foot: [132, 162] },
+      { hip: [92, 130], lean: -2, hand: [117, 50], hand2: [118, 116], foot: [132, 162] },
+      { hip: [92, 130], lean: -8, hand: [108, 94], hand2: [118, 116], foot: [132, 162] },
     ],
-    arrow: [[140, 56], [140, 92]],
-    draw: (p, t) => ({
-      ...pulldownMachine(p, t, add(p.ha, [0, -6])),
-      front: [grip(add(p.ha, [-7, -3]), add(p.ha, [7, -3]), 7)],
-    }),
+    arrow: [[146, 56], [146, 88]],
+    works: ['back'],
+    draw: (p, t) => pulldownMachine(p, t, false),
   },
   'straight-arm-pulldown': {
-    poses: [
-      { hip: [92, 97], lean: 12, hand: [150, 46], foot: [100, 160], arm: 1 },
-      { hip: [92, 97], lean: 12, hand: [114, 100], foot: [100, 160], arm: 1 },
-    ],
+    poses: [{ hip: [92, 98], lean: 14, hand: [146, 40], foot: [98, 162] }],
     arrow: [[160, 72], [146, 108]],
+    works: ['back'],
+    scale: 0.9,
+    track: t => ({ hand: orbit([103, 53], 46.5, -18 + 88 * t) }),
     draw: (p, t) => {
-      const s = stack(174, t, 24);
+      const s = stack(180, t, 24);
       return {
-        back: [floorBar(168, 204), ...s.parts, pulley([174, 30]), cable(s.lid, [187, 26], [174, 30], add(p.ha, [0, -3]))],
-        front: [grip(add(p.ha, [-12, -3]), add(p.ha, [12, -3]), 5)],
+        back: [
+          floorBar(174, 210),
+          ...s.parts,
+          pulley([180, 30]),
+          cable(s.lid, [193, 26], [180, 30], p.ha),
+          grip(p.ha, add(p.ha, DEPTH, 16), 5),
+        ],
+        front: [grip(add(p.ha, DEPTH, -10), p.ha, 5)],
       };
     },
   },
   'band-pulldown': {
     poses: [
-      { hip: [96, 100], lean: 2, hand: [130, 40], foot: [106, 160], arm: 1 },
-      { hip: [96, 100], lean: -2, hand: [118, 84], foot: [106, 160], arm: 1 },
+      { hip: [100, 96], lean: 2, hand: [134, 21], foot: [102, 162] },
+      { hip: [100, 96], lean: -3, hand: [118, 76], foot: [102, 162] },
     ],
-    arrow: [[150, 56], [150, 90]],
+    arrow: [[152, 56], [152, 90]],
+    works: ['back'],
+    scale: 0.9,
     draw: p => ({
       back: [
         frame([190, 10], [190, G], 9),
-        dot([186, 22], 5, 'art-pulley'),
-        spec('line', { x1: 186, y1: 22, x2: p.ha[0], y2: p.ha[1], class: 'art-band', 'stroke-width': 4 }),
+        dot([186, 16], 5, 'art-pulley'),
+        spec('line', { x1: 186, y1: 16, x2: p.ha[0], y2: p.ha[1], class: 'art-band', 'stroke-width': 4 }),
       ],
       front: [],
     }),
   },
   'chest-supported-row': {
-    poses: [
-      { hip: [76, 124], lean: 36, hand: [136, 130], foot: [108, 160], arm: 1 },
-      { hip: [76, 124], lean: 36, hand: [106, 118], foot: [108, 160], arm: -1 },
-    ],
-    arrow: [[150, 150], [122, 150]],
-    draw: p => ({
-      back: [
-        floorBar(44, 200),
-        ...seat(58, 92, 138, 72),
-        frame([186, 44], [186, G - 2], 8),
-        frame([186, 58], along(p, 0.75, -20), 5),
-        pad(along(p, 0.3, -15), along(p, 1.02, -15), 10),
-      ],
-      front: [lever([186, 58], p.ha, 6), dot([186, 58], 6, 'art-pulley'), grip(add(p.ha, [0, -7]), add(p.ha, [0, 7]))],
-    }),
+    poses: [{ hip: [76, 124], lean: 36, hand: [134, 124], foot: [104, 162] }],
+    arrow: [[170, 126], [148, 116]],
+    works: ['back'],
+    track: t => ({ hand: orbit([149.5, 49], 76.6, 101.7 + 22.9 * t) }),
+    draw: p => {
+      const pivot: Vec2 = [149.5, 49];
+      return {
+        back: [
+          floorBar(44, 200),
+          frame([72, 138], [72, G - 2], 7),
+          ...cushion([56, 140], [90, 140], 12, [0, -1]),
+          frame([186, 49], [186, G - 2], 8),
+          frame(pivot, [186, 49], 8),
+          frame(along(p, 0.55, -20), [142, G - 2], 6),
+          ...cushion(along(p, 0.32, -17), along(p, 0.96, -17), 10, p.rear),
+          lever(farOff(pivot), farOff(p.ha), 4),
+        ],
+        front: [
+          lever(pivot, p.ha, 6),
+          dot(pivot, 9, 'art-pulley'),
+          dot(pivot, 3.2, 'art-pin'),
+          grip(add(p.ha, [0, -8]), add(p.ha, [0, 8]), 6),
+        ],
+      };
+    },
   },
   'cable-row': {
     poses: [
-      { hip: [66, 134], lean: 14, hand: [122, 112], foot: [136, 132] },
-      { hip: [66, 134], lean: -6, hand: [88, 110], foot: [136, 132] },
+      { hip: [66, 132], lean: 12, hand: [118, 108], foot: [128, 136], toe: -82 },
+      { hip: [66, 132], lean: -4, hand: [86, 106], foot: [128, 136], toe: -82 },
     ],
     arrow: [[132, 72], [102, 72]],
+    works: ['back'],
     draw: (p, t) => {
-      const s = stack(174, t);
+      const s = stack(178, t);
       return {
         back: [
-          floorBar(30, 204),
-          ...seat(44, 92, 147, 66),
-          frame([92, 156], [152, 156], 6),
-          frame([148, G - 2], [148, 124], 7),
+          floorBar(40, 206),
           ...s.parts,
-          pulley([164, 118]),
-          cable(p.ha, [164, 118], [170, 30], [187, 30], s.lid),
+          frame([66, 148], [66, G - 2], 7),
+          ...cushion([44, 147], [92, 147], 12, [0, -1]),
+          frame([139, 144], [146, G - 2], 7),
+          pulley([164, 110]),
+          cable(p.ha, [164, 110], [174, 34], [191, 34], s.lid),
         ],
-        front: [grip(add(p.ha, [0, -7]), add(p.ha, [0, 7]))],
+        front: [pad([137, 118], [139, 150], 7), grip(add(p.ha, [0, -7]), add(p.ha, [0, 7]), 6)],
       };
     },
   },
   'db-row': {
     poses: [
-      { hip: [82, 104], lean: 78, hand: [128, 138], foot: [52, 160], hand2: [150, 112], arm2: 1, foot2: [58, 113], leg2: 1, arm: 1, toe2: 180 },
-      { hip: [82, 104], lean: 78, hand: [104, 108], foot: [52, 160], hand2: [150, 112], arm2: 1, foot2: [58, 113], leg2: 1, arm: 1, toe2: 180 },
+      { hip: [84, 98], lean: 80, hand: [130, 135], hand2: [138, 132], foot: [80, 162], foot2: [54, 131], leg2: -1, toe2: 172 },
+      { hip: [84, 98], lean: 80, hand: [112, 105], hand2: [138, 132], foot: [80, 162], foot2: [54, 131], leg2: -1, toe2: 172 },
     ],
-    arrow: [[160, 150], [160, 116]],
-    draw: () => ({ back: bench(62, 180, 124), front: [] }),
+    arrow: [[176, 128], [176, 98]],
+    works: ['back'],
+    draw: () => ({ back: bench(44, 170, 143), front: [] }),
     extra: p => dumbbell(add(p.ha, [0, 3]), 0, 18),
   },
   'lying-curl': {
-    poses: [
-      { hip: [106, 100], lean: 90, hand: [176, 124], foot: [40, 101], toe: 110, leg: 1, arm: 1, flip: false },
-      { hip: [106, 100], lean: 90, hand: [176, 124], foot: [64, 66], toe: 210, leg: 1, arm: 1, flip: false },
-    ],
-    arrow: [[32, 84], [44, 54]],
+    poses: [{ hip: [106, 97], lean: 90, hand: [166, 122], foot: [40, 98] }],
+    arrow: [[26, 84], [38, 54]],
+    works: ['hamstrings'],
+    track: t => {
+      const deg = 180 + 88 * t;
+      return { foot: orbit([72.5, 98], 32.6, deg), toe: deg - 78 };
+    },
     draw: p => {
-      const roller = add(p.an, shinBack(p), -10);
-      const cam: Vec2 = [72, 112];
+      const roller = add(mid(p.kn, p.an, 0.84), shinBack(p), 11.5);
+      const cam: Vec2 = [72, 99];
       return {
         back: [
-          floorBar(30, 196),
-          frame([60, 118], [60, G - 2], 7),
-          frame([166, 118], [166, G - 2], 7),
-          pad([58, 113], [188, 113], 12),
-          frame([170, 126], [188, 126], 6),
+          floorBar(56, 196),
+          frame([92, 114], [92, G - 2], 7),
+          frame([166, 114], [166, G - 2], 7),
+          frame([72, 99], [92, 124], 6),
+          ...cushion([86, 113], [182, 113], 12, [0, -1]),
+          lever(cam, roller, 6),
+          dot(cam, 9, 'art-pulley'),
+          dot(roller, 7, 'art-pad-fill'),
         ],
-        front: [lever(cam, roller, 6), dot(roller, 8, 'art-pad-fill'), dot(cam, 6, 'art-pulley'), grip(add(p.ha, [-5, 0]), add(p.ha, [5, 0]))],
+        front: [grip(add(p.ha, [-6, 0]), add(p.ha, [6, 0]), 6)],
       };
     },
   },
   'romanian-deadlift': {
     poses: [
-      { hip: [100, 94], lean: 4, hand: [108, 139], foot: [108, 160], arm: -1 },
-      { hip: [76, 100], lean: 68, hand: [120, 134], foot: [106, 160], arm: -1 },
+      { hip: [108, 96], lean: 2, hand: [115, 97], foot: [108, 162] },
+      { hip: [84, 103], lean: 72, hand: [122, 135], foot: [108, 162] },
     ],
-    arrow: [[46, 80], [46, 108]],
-    draw: () => ({ back: [], front: [] }),
+    arrow: [[54, 80], [54, 112]],
+    works: ['hamstrings', 'glutes'],
+    scale: 0.9,
+    draw: nothing,
     extra: p => dumbbell(add(p.ha, [0, 3]), 0, 18),
   },
   'glute-bridge': {
     poses: [
-      { hip: [106, 151], sh: [62, 156], head: [44, 156], hand: [106, 160], foot: [146, 158] },
-      { hip: [100, 122], sh: [60, 150], head: [42, 156], hand: [104, 160], foot: [146, 158] },
+      { hip: [108, 151], sh: [62, 152], head: [44, 151], hand: [109, 157], foot: [146, 157] },
+      { hip: [101, 126], sh: [62, 151], head: [44, 151], hand: [108, 157], foot: [146, 157] },
     ],
-    arrow: [[160, 118], [160, 88]],
+    arrow: [[172, 142], [172, 112]],
+    works: ['glutes', 'hamstrings'],
     draw: () => ({ back: [pad([24, 165], [190, 165], 6)], front: [] }),
   },
   'smith-squat': {
     poses: [
-      { hip: [108, 96], lean: 6, hand: [114, 52], foot: [122, 160], arm: 1 },
-      { hip: [84, 128], lean: 22, hand: [114, 84], foot: [122, 160], arm: 1 },
+      { hip: [108, 97], lean: 6, hand: [121, 49], foot: [116, 162] },
+      { hip: [88, 130], lean: 32.6, hand: [121, 89], foot: [116, 162] },
     ],
-    arrow: [[154, 84], [154, 122]],
-    draw: p => ({ back: [floorBar(70, 164), frame([114, 24], [114, G - 2], 7)], front: [dot(add(p.sh, [4, 2]), 7, 'art-plate')] }),
+    arrow: [[160, 84], [160, 122]],
+    works: ['quads', 'glutes'],
+    scale: 0.9,
+    draw: p => {
+      const bar: Vec2 = [104, p.sh[1] - 5];
+      return {
+        back: [floorBar(66, 160), frame([104, 20], [104, G - 2], 7), dot(bar, 11, 'art-plate'), dot(bar, 3.2, 'art-pin')],
+        front: [],
+      };
+    },
   },
   'split-squat': {
     poses: [
-      { hip: [110, 102], lean: 4, hand: [116, 140], foot: [138, 160], foot2: [78, 158], leg: -1, leg2: 1, arm: -1, toe2: 45 },
-      { hip: [108, 126], lean: 8, hand: [114, 154], foot: [138, 160], foot2: [74, 158], leg: -1, leg2: 1, arm: -1, toe2: 65 },
+      { hip: [110, 101], lean: 3, hand: [114, 102], foot: [136, 162], foot2: [76, 151], toe2: 58 },
+      { hip: [108, 125], lean: 6, hand: [115, 126], foot: [136, 162], foot2: [76, 151], toe2: 58 },
     ],
-    arrow: [[156, 92], [156, 128]],
-    draw: () => ({ back: [], front: [] }),
+    arrow: [[166, 92], [166, 126]],
+    works: ['quads', 'glutes'],
+    scale: 0.9,
+    draw: nothing,
     extra: p => dumbbell(add(p.ha, [0, 3]), 0, 18),
   },
   'smith-bench': {
     poses: [
-      { hip: [122, 106], lean: -90, hand: [76, 80], foot: [168, 162], arm: -1, flip: true },
-      { hip: [122, 106], lean: -90, hand: [76, 54], foot: [168, 162], arm: -1, flip: true },
+      { hip: [122, 104], lean: -90, hand: [84, 82], foot: [146, 161] },
+      { hip: [122, 104], lean: -90, hand: [84, 58], foot: [146, 161] },
     ],
     arrow: [[44, 80], [44, 50]],
-    draw: () => ({ back: [...bench(40, 142, 120), floorBar(28, 182), frame([76, 24], [76, G - 2], 7)], front: [] }),
-    extra: p => [ln([64, p.ha[1]], [88, p.ha[1]], 'art-grip', 4), dot(p.ha, 7, 'art-plate')],
+    works: ['chest', 'shoulders', 'triceps'],
+    draw: p => ({
+      back: [...bench(40, 142, 120), floorBar(28, 182), frame([84, 36], [84, G - 2], 7), dot(p.ha, 12, 'art-plate')],
+      front: [],
+    }),
+    extra: p => [dot(p.ha, 3.2, 'art-pin')],
   },
   'db-floor-press': {
     poses: [
-      { hip: [122, 150], lean: -90, hand: [78, 126], foot: [168, 160], arm: -1, flip: true },
-      { hip: [122, 150], lean: -90, hand: [78, 102], foot: [168, 160], arm: -1, flip: true },
+      { hip: [122, 151], lean: -90, hand: [88, 128], foot: [160, 157] },
+      { hip: [122, 151], lean: -90, hand: [78, 104], foot: [160, 157] },
     ],
     arrow: [[44, 126], [44, 98]],
+    works: ['chest', 'shoulders', 'triceps'],
     draw: () => ({ back: [pad([24, 165], [190, 165], 6)], front: [] }),
     extra: p => dumbbell(add(p.ha, [0, -2]), 0, 20),
   },
   'assisted-pullup': {
     poses: [
-      { hip: [104, 102], lean: 4, hand: [108, 30], foot: [86, 140], leg: -1, arm: 1, toe: 140 },
-      { hip: [104, 78], lean: 4, hand: [108, 30], foot: [86, 116], leg: -1, arm: 1, toe: 140 },
+      { hip: [104, 116], lean: 2, hand: [118, 26], foot: [74, 151], toe: 172 },
+      { hip: [104, 86], lean: 2, hand: [118, 26], foot: [74, 121], toe: 172 },
     ],
-    arrow: [[62, 92], [62, 60]],
+    arrow: [[54, 92], [54, 60]],
+    works: ['back'],
+    scale: 0.88,
     draw: (p, t) => {
-      const s = stack(172, 1 - t, 34);
+      const s = stack(172, 1 - t, 26);
+      const y = p.kn[1] + 10;
       return {
         back: [
-          floorBar(74, 200),
+          floorBar(66, 200),
           ...s.parts,
-          frame([140, 22], [140, G - 2], 7),
-          frame([94, 22], [140, 22], 7),
-          lever([140, p.kn[1] + 6], p.kn, 6),
-          pad(add(p.kn, [-10, 4]), add(p.kn, [10, 4]), 10),
+          frame([146, 26], [146, G - 2], 7),
+          frame([146, 26], [175, 26], 7),
+          frame([118, 26], [146, 26], 6),
+          grip(p.ha, add(p.ha, DEPTH, 16), 5),
+          lever([146, y], [112, y], 6),
+          ...cushion([70, y], [114, y], 9, [0, -1]),
         ],
-        front: [grip([98, 28], [118, 28], 5)],
+        front: [grip(add(p.ha, DEPTH, -10), p.ha, 5)],
       };
     },
   },
   'kneeling-pulldown': {
     poses: [
-      { hip: [96, 118], lean: 6, hand: [130, 56], foot: [72, 158], leg: -1, arm: 1, toe: 160 },
-      { hip: [96, 118], lean: -2, hand: [110, 92], foot: [72, 158], leg: -1, arm: 1, toe: 160 },
+      { hip: [96, 122], lean: 4, hand: [130, 43], hand2: [124, 114], foot: [53, 155], foot2: [130, 157], toe: 170, toe2: 0 },
+      { hip: [96, 122], lean: -4, hand: [112, 94], hand2: [124, 114], foot: [53, 155], foot2: [130, 157], toe: 170, toe2: 0 },
     ],
-    arrow: [[150, 54], [142, 88]],
+    arrow: [[152, 62], [142, 94]],
+    works: ['back'],
     draw: (p, t) => {
-      const s = stack(174, t, 24);
+      const s = stack(178, t, 24);
       return {
-        back: [floorBar(64, 204), ...s.parts, pulley([174, 30]), cable(s.lid, [187, 26], [174, 30], p.ha), pad([64, 164], [124, 164], 6)],
+        back: [floorBar(172, 208), ...s.parts, pulley([178, 30]), cable(s.lid, [191, 26], [178, 30], p.ha), pad([34, 165], [156, 165], 6)],
         front: [grip(add(p.ha, [-6, -2]), add(p.ha, [6, -2]), 6)],
       };
     },
   },
   'incline-db-row': {
     poses: [
-      { hip: [76, 126], lean: 44, hand: [116, 134], foot: [96, 160], arm: 1 },
-      { hip: [76, 126], lean: 44, hand: [92, 110], foot: [96, 160], arm: -1 },
+      { hip: [72, 118], lean: 48, hand: [112, 133], foot: [50, 158], toe: 22 },
+      { hip: [72, 118], lean: 48, hand: [90, 108], foot: [50, 158], toe: 22 },
     ],
-    arrow: [[144, 132], [122, 108]],
-    draw: () => ({
-      back: [frame([72, 138], [72, G - 2]), frame([116, 100], [116, G - 2]), floorBar(64, 124), pad([66, 136], [122, 86], 12)],
+    arrow: [[148, 132], [130, 106]],
+    works: ['back'],
+    draw: p => ({
+      back: [
+        floorBar(68, 142),
+        frame(along(p, 0.2, -20), [88, G - 2], 7),
+        frame(along(p, 0.8, -20), [126, G - 2], 7),
+        ...cushion(along(p, -0.1, -17), along(p, 1, -17), 11, p.rear),
+      ],
       front: [],
     }),
     extra: p => dumbbell(add(p.ha, [0, 3]), 0, 18),
   },
   'inverted-row': {
     poses: [
-      { hip: [100, 128], sh: [136, 112], hand: [138, 72], foot: [62, 158], arm: 1, toe: -60 },
-      { hip: [104, 108], sh: [136, 80], hand: [138, 72], foot: [62, 158], arm: 1, toe: -60 },
+      { hip: mid([204, 156], [101, 118], 0.6), sh: [101, 118], hand: [102, 72], foot: [204, 156], arm: -1, toe: -98 },
+      { hip: mid([204, 156], [113, 95], 0.6), sh: [113, 95], hand: [102, 72], foot: [204, 156], arm: -1, toe: -88 },
     ],
-    arrow: [[98, 102], [114, 76]],
-    draw: () => ({ back: [floorBar(120, 166), frame([142, 64], [142, G - 2], 7), grip([126, 72], [150, 72], 5)], front: [] }),
+    arrow: [[152, 104], [138, 78]],
+    works: ['back'],
+    draw: p => ({
+      back: [floorBar(74, 122), frame([98, 64], [98, G - 2], 7), grip(p.ha, add(p.ha, DEPTH, 14), 5)],
+      front: [grip(add(p.ha, DEPTH, -10), p.ha, 5)],
+    }),
   },
   'standing-curl': {
-    poses: [
-      { hip: [106, 98], lean: 4, hand: [144, 86], foot: [110, 158], foot2: [102, 160], leg: -1, leg2: -1, arm: 1 },
-      { hip: [106, 98], lean: 4, hand: [144, 86], foot: [72, 118], foot2: [102, 160], leg: -1, leg2: -1, arm: 1, toe: 110 },
-    ],
+    poses: [{ hip: [106, 96], lean: 6, hand: [146, 82], foot: [106, 162], foot2: [106, 162], toe2: 0 }],
     arrow: [[88, 152], [68, 122]],
+    works: ['hamstrings'],
+    scale: 0.9,
+    track: t => {
+      const deg = 92 + 92 * t;
+      return { foot: orbit([108, 129.5], 32.6, deg), toe: deg - 88 };
+    },
     draw: (p, t) => {
-      const s = stack(174, t);
+      const s = stack(178, t);
+      const cam: Vec2 = [108, 129.5];
+      const roller = add(mid(p.kn, p.an, 0.84), shinBack(p), 10.5);
       return {
         back: [
-          floorBar(92, 200),
+          floorBar(92, 206),
           ...s.parts,
-          frame([148, 40], [148, G - 2], 7),
-          cable(s.lid, [186, 30], [160, 126], p.an),
-          lever([108, 126], p.an, 6),
-          dot(p.an, 7, 'art-pad-fill'),
+          cable(s.lid, [191, 34], [166, 34], [166, 156], cam),
+          pulley([166, 156]),
+          frame([150, 44], [150, G - 2], 7),
+          frame([126, 118], [150, 118], 6),
+          pad([125, 106], [125, 124], 9),
+          lever(cam, roller, 6),
+          dot(cam, 9, 'art-pulley'),
+          dot(roller, 6.5, 'art-pad-fill'),
         ],
         front: [],
       };
@@ -1195,55 +1242,71 @@ const SCENES: Record<string, SceneDef | FrontScene> = {
   },
   'ball-curl': {
     poses: [
-      { hip: [94, 128], sh: [56, 150], head: [38, 154], hand: [90, 160], foot: [152, 134], leg: -1, arm: 1, toe: -70 },
-      { hip: [94, 124], sh: [56, 150], head: [38, 154], hand: [90, 160], foot: [126, 132], leg: -1, arm: 1, toe: -60 },
+      { hip: [98, 131], sh: [56, 151], head: [38, 151], hand: [102, 157], foot: [158, 121], toe: -78 },
+      { hip: [97, 129], sh: [56, 151], head: [38, 151], hand: [102, 157], foot: [128, 121], toe: -34 },
     ],
-    arrow: [[154, 114], [124, 114]],
-    draw: p => ({ back: [pad([24, 165], [190, 165], 6), dot([p.an[0] + 2, 146], 20, 'art-pad-fill')], front: [] }),
+    arrow: [[212, 104], [186, 104]],
+    works: ['hamstrings', 'glutes'],
+    draw: p => ({ back: [pad([20, 165], [116, 165], 6), dot([p.an[0] + 2, 147], 20, 'art-pad-fill')], front: [] }),
   },
   'incline-plank': {
     poses: [
-      { hip: [94, 134], sh: [142, 104], hand: [158, 118], foot: [38, 158], arm: 1, toe: 70 },
-      { hip: [94, 130], sh: [142, 101], hand: [158, 118], foot: [38, 158], arm: 1, toe: 70 },
+      { hip: add(mid([54, 154], [142, 90], 0.59), [4, 6]), sh: [142, 91], hand: [167, 114], foot: [54, 154], toe: 62 },
+      { hip: mid([54, 154], [142, 90], 0.59), sh: [142, 90], hand: [167, 114], foot: [54, 154], toe: 62 },
     ],
-    arrow: [[94, 142], [94, 116]],
-    draw: () => ({ back: bench(136, 204, 124), front: [] }),
+    arrow: [[74, 112], [74, 88]],
+    works: ['core'],
+    draw: () => ({ back: bench(132, 204, 124), front: [] }),
   },
   'side-plank': {
-    poses: [
-      { hip: [98, 148], sh: [144, 128], hand: [162, 158], foot: [36, 158], arm: 1, toe: 80 },
-      { hip: [98, 134], sh: [144, 122], hand: [162, 158], foot: [36, 158], arm: 1, toe: 80 },
-    ],
-    arrow: [[98, 154], [98, 126]],
-    draw: () => ({ back: [pad([18, 165], [200, 165], 6)], front: [] }),
+    works: ['sides'],
+    arrow: [[182, 118], [182, 94]],
+    front: t => {
+      const lean = -(60 + 14 * t);
+      const up = frontUp({ lean });
+      const hip = add([100, 119], up, -44);
+      return {
+        hip,
+        lean,
+        feet: [[205, 157], [206, 149]],
+        arms: [[[93, 156], [72, 158]], [add(hip, [-20, -28]), add(hip, [-3, -9])]],
+      };
+    },
+    back: () => [pad([40, 165], [222, 165], 6)],
   },
   'dead-bug': {
     poses: [
-      { hip: [120, 150], sh: [74, 152], head: [56, 154], hand: [76, 110], hand2: [80, 114], foot: [148, 116], foot2: [144, 118], leg: 1, leg2: 1, arm: -1, arm2: -1, flip: true },
-      { hip: [120, 150], sh: [74, 152], head: [56, 154], hand: [36, 152], hand2: [80, 114], foot: [176, 152], foot2: [144, 118], leg: 1, leg2: 1, arm: -1, arm2: -1, flip: true },
+      { hip: [120, 151], sh: [74, 152], head: [56, 151], hand: [76, 106], hand2: [76, 106], foot: [154, 118], foot2: [154, 118], toe: -58, toe2: -58 },
+      { hip: [120, 151], sh: [74, 152], head: [56, 151], hand: [76, 106], hand2: [76, 106], foot: [154, 118], foot2: [184, 146], toe: -58, toe2: -70 },
     ],
-    arrow: [[154, 118], [180, 146]],
-    draw: () => ({ back: [pad([24, 165], [200, 165], 6)], front: [] }),
+    arrow: [[182, 104], [204, 128]],
+    works: ['core'],
+    track: t => ({ hand: orbit([74, 152], 46.5, -88 - 84 * t) }),
+    draw: () => ({ back: [pad([18, 165], [212, 165], 6)], front: [] }),
   },
   'bird-dog': {
     poses: [
-      { hip: [86, 122], sh: [132, 120], hand: [134, 158], hand2: [126, 158], foot: [54, 158], foot2: [60, 158], leg: -1, leg2: -1, arm: 1, arm2: 1, toe: 170, toe2: 170 },
-      { hip: [86, 122], sh: [132, 120], hand: [176, 116], hand2: [126, 158], foot: [28, 122], foot2: [60, 158], leg: -1, leg2: -1, arm: 1, arm2: 1, toe: 150, toe2: 170 },
+      { hip: [86, 122], sh: [131, 112], hand: [133, 157], hand2: [133, 157], foot: [54, 155], foot2: [54, 155], toe: 170, toe2: 170 },
+      { hip: [86, 122], sh: [131, 112], hand: [133, 157], hand2: [133, 157], foot: [54, 155], foot2: [22, 114], toe: 170, toe2: 112 },
     ],
-    arrow: [[148, 110], [182, 110]],
+    arrow: [[186, 128], [186, 100]],
+    works: ['core'],
+    track: t => ({ hand: orbit([131, 112], 46, 88 - 98 * t) }),
     draw: () => ({ back: [pad([20, 165], [200, 165], 6)], front: [] }),
   },
   'pallof-press': {
     poses: [
-      { hip: [112, 100], lean: 4, hand: [128, 72], foot: [118, 160], foot2: [104, 160], arm: 1 },
-      { hip: [112, 100], lean: 4, hand: [160, 68], foot: [118, 160], foot2: [104, 160], arm: 1 },
+      { hip: [104, 96], lean: 2, hand: [124, 68], foot: [106, 162] },
+      { hip: [104, 96], lean: 2, hand: [152, 61], foot: [106, 162] },
     ],
-    arrow: [[134, 48], [168, 48]],
+    arrow: [[134, 40], [166, 40]],
+    works: ['core'],
+    scale: 0.9,
     draw: (p, t) => {
-      const s = stack(8, t, 36);
+      const s = stack(64, t, 20);
       return {
-        back: [floorBar(6, 40), ...s.parts, pulley([36, 72]), cable(s.lid, [21, 40], [36, 40], [36, 72], p.ha)],
-        front: [grip(add(p.ha, [0, -6]), add(p.ha, [0, 6]))],
+        back: [floorBar(60, 96), ...s.parts, pulley([90, 66]), cable(s.lid, [77, 24], [90, 24], [90, 66], p.ha)],
+        front: [grip(add(p.ha, [0, -6]), add(p.ha, [0, 6]), 6)],
       };
     },
   },
@@ -1282,221 +1345,268 @@ const SCENES: Record<string, SceneDef | FrontScene> = {
   },
   'seated-db-press': {
     poses: [
-      { hip: [94, 130], lean: -6, hand: [106, 80], foot: [128, 160], arm: 1 },
-      { hip: [94, 130], lean: -6, hand: [104, 42], foot: [128, 160], arm: 1 },
+      { hip: [94, 130], lean: -6, hand: [106, 78], foot: [128, 162] },
+      { hip: [94, 130], lean: -6, hand: [98, 38], foot: [128, 162] },
     ],
-    arrow: [[130, 78], [130, 44]],
-    draw: p => ({ back: [floorBar(68, 134), ...seat(76, 112, 143, 94), backPad(p)], front: [] }),
+    arrow: [[132, 82], [132, 48]],
+    works: ['shoulders', 'triceps'],
+    draw: p => ({
+      back: [
+        floorBar(66, 134),
+        frame([94, 146], [94, G - 2], 7),
+        frame([74, 146], along(p, 0.3, 16), 6),
+        ...cushion([76, 146], [114, 146], 12, [0, -1]),
+        ...backCushion(p),
+      ],
+      front: [],
+    }),
     extra: p => dumbbell(add(p.ha, [0, -3]), 0, 20),
   },
   'landmine-press': {
     poses: [
-      { hip: [112, 102], lean: 8, hand: [130, 68], foot: [128, 160], foot2: [94, 160], arm: 1 },
-      { hip: [112, 102], lean: 12, hand: [154, 38], foot: [128, 160], foot2: [94, 160], arm: 1 },
+      { hip: [112, 99], lean: 8, hand: [134, 64], hand2: [118, 94], foot: [130, 162], foot2: [92, 161], toe2: 8 },
+      { hip: [112, 99], lean: 12, hand: [166, 42], hand2: [118, 94], foot: [130, 162], foot2: [92, 161], toe2: 8 },
     ],
-    arrow: [[136, 62], [162, 34]],
-    draw: p => ({ back: [dot([44, 162], 5, 'art-pulley'), ln([44, 162], add(p.ha, [8, -4]), 'art-lever', 5), dot(p.ha, 7, 'art-plate')], front: [] }),
+    arrow: [[140, 36], [164, 20]],
+    works: ['shoulders', 'triceps'],
+    scale: 0.9,
+    track: t => ({ hand: orbit([224, 162], 133, -132.5 + 16.6 * t) }),
+    draw: p => {
+      const base: Vec2 = [224, 162];
+      const tip = add(p.ha, [p.ha[0] - base[0], p.ha[1] - base[1]], 0.07);
+      return { back: [dot(base, 6, 'art-pulley'), lever(base, tip, 5), dot(mid(p.ha, base, 0.12), 12, 'art-plate')], front: [] };
+    },
   },
   'cable-shoulder-press': {
     poses: [
-      { hip: [112, 102], lean: 6, hand: [126, 68], foot: [128, 160], foot2: [94, 160], arm: 1 },
-      { hip: [112, 102], lean: 6, hand: [128, 28], foot: [128, 160], foot2: [94, 160], arm: 1 },
+      { hip: [112, 99], lean: 5, hand: [132, 50], hand2: [118, 94], foot: [130, 162], foot2: [92, 161], toe2: 8 },
+      { hip: [112, 99], lean: 5, hand: [125, 7], hand2: [118, 94], foot: [130, 162], foot2: [92, 161], toe2: 8 },
     ],
-    arrow: [[148, 66], [148, 30]],
+    arrow: [[152, 58], [152, 22]],
+    works: ['shoulders', 'triceps'],
+    scale: 0.84,
     draw: (p, t) => {
       const s = stack(8, t, 36);
       return {
         back: [floorBar(6, 40), ...s.parts, pulley([34, 152]), cable(s.lid, [21, 40], [34, 40], [34, 152], p.ha)],
-        front: [grip(add(p.ha, [-6, 0]), add(p.ha, [6, 0]))],
+        front: [grip(add(p.ha, [-6, 0]), add(p.ha, [6, 0]), 6)],
       };
     },
   },
   'back-extension': {
-    poses: [
-      { hip: [104, 108], lean: 74, hand: [142, 134], foot: [62, 154], leg: -1, arm: 1, toe: 130 },
-      { hip: [104, 108], lean: 38, hand: [134, 84], foot: [62, 154], leg: -1, arm: 1, toe: 130 },
-    ],
-    arrow: [[154, 114], [142, 74]],
-    draw: () => ({
-      back: [floorBar(44, 146), frame([64, 154], [116, 112], 7), frame([112, 112], [112, G - 2], 7), pad([94, 114], [116, 110], 11), pad([54, 148], [68, 148], 8)],
+    poses: [{ hip: [106, 104], lean: 112, hand: [140, 130], foot: [60, 150], toe: 45 }],
+    arrow: [[182, 122], [170, 78]],
+    works: ['lower-back', 'glutes'],
+    track: t => {
+      const lean = 112 - 66 * t;
+      const up: Vec2 = [Math.sin(rad(lean)), -Math.cos(rad(lean))];
+      return { lean, hand: add(add([106, 104], up, 36), [up[1], -up[0]], -15) };
+    },
+    draw: p => ({
+      back: [
+        floorBar(44, 150),
+        frame([62, 160], [122, 120], 7),
+        frame([118, 122], [118, G - 2], 7),
+        pad([48, 147], [66, 165], 6),
+        lever(add(mid(p.kn, p.an, 0.82), shinBack(p), 10), [70, 156], 4),
+        dot(add(mid(p.kn, p.an, 0.82), shinBack(p), 10), 6, 'art-pad-fill'),
+        ...cushion([106, 124], [122, 110], 12, [-0.7, -0.7]),
+      ],
       front: [],
     }),
   },
   'cable-pull-through': {
     poses: [
-      { hip: [82, 102], lean: 66, hand: [86, 134], foot: [108, 160], arm: -1 },
-      { hip: [106, 98], lean: 4, hand: [112, 136], foot: [110, 160], arm: -1 },
+      { hip: [84, 103], lean: 70, hand: [98, 123], foot: [108, 162] },
+      { hip: [108, 96], lean: 0, hand: [115, 96], foot: [108, 162] },
     ],
-    arrow: [[84, 86], [114, 78]],
+    arrow: [[128, 118], [156, 110]],
+    works: ['glutes', 'hamstrings'],
+    scale: 0.9,
     draw: (p, t) => {
       const s = stack(8, t, 36);
       return {
         back: [floorBar(6, 40), ...s.parts, pulley([34, 150]), cable(s.lid, [21, 40], [34, 40], [34, 150], p.ha)],
-        front: [grip(add(p.ha, [-5, 0]), add(p.ha, [5, 0]))],
+        front: [grip(add(p.ha, [-5, 0]), add(p.ha, [5, 0]), 6)],
       };
     },
   },
   'hip-thrust-machine': {
     poses: [
-      { hip: [104, 146], sh: [72, 114], head: [54, 108], hand: [102, 132], foot: [148, 160], leg: -1, arm: 1 },
-      { hip: [108, 114], sh: [72, 114], head: [54, 108], hand: [106, 118], foot: [148, 160], leg: -1, arm: 1 },
+      { hip: [104, 143], sh: [70, 112], head: [55, 102], hand: [104, 124], foot: [150, 162] },
+      { hip: [116, 114], sh: [70, 112], head: [53, 107], hand: [110, 98], foot: [150, 162] },
     ],
-    arrow: [[124, 146], [124, 114]],
-    draw: p => ({
-      back: [floorBar(48, 168), frame([68, 118], [68, G - 2], 7), pad([54, 114], [82, 114], 12), lever([148, 158], p.hip, 6)],
-      front: [pad(add(p.hip, [-10, -4]), add(p.hip, [10, -4]), 10)],
-    }),
+    arrow: [[186, 146], [186, 114]],
+    works: ['glutes', 'hamstrings'],
+    draw: p => {
+      const lap = add(p.hip, p.rear, -15);
+      return {
+        back: [floorBar(48, 178), frame([64, 126], [64, G - 2], 7), ...cushion([50, 126], [78, 126], 12, [0, -1]), lever([170, 158], lap, 6), dot([170, 158], 6, 'art-pulley')],
+        front: [pad(add(lap, p.up, -8), add(lap, p.up, 8), 9)],
+      };
+    },
   },
   'kb-deadlift': {
     poses: [
-      { hip: [106, 98], lean: 6, hand: [114, 136], foot: [112, 160], arm: 1 },
-      { hip: [80, 114], lean: 66, hand: [120, 138], foot: [112, 160], arm: 1 },
+      { hip: [108, 96], lean: 2, hand: [115, 97], foot: [110, 162] },
+      { hip: [84, 113], lean: 58, hand: [121, 136], foot: [110, 162] },
     ],
-    arrow: [[56, 84], [56, 114]],
-    draw: () => ({ back: [], front: [] }),
+    arrow: [[54, 84], [54, 114]],
+    works: ['glutes', 'lower-back'],
+    scale: 0.9,
+    draw: nothing,
     extra: p => dumbbell(add(p.ha, [0, 4]), 0, 18),
   },
   'calf-raise': {
     poses: [
-      { hip: [84, 128], lean: -4, hand: [112, 118], foot: [122, 154], toe: 25, leg: -1, arm: 1 },
-      { hip: [84, 128], lean: -4, hand: [112, 118], foot: [122, 144], toe: 45, leg: -1, arm: 1 },
+      { hip: [84, 130], lean: -4, hand: [114, 112], foot: [120, 153], toe: -10 },
+      { hip: [84, 130], lean: -4, hand: [114, 106], foot: [120, 143], toe: 38 },
     ],
-    arrow: [[148, 148], [148, 126]],
-    draw: p => ({
-      back: [floorBar(52, 166), ...seat(66, 102, 142, 84), frame([128, 158], [128, G - 2], 7), pad([122, 158], [138, 158], 7), lever([84, 126], add(p.kn, [0, -10]), 6)],
-      front: [pad(add(p.kn, [-8, -10]), add(p.kn, [8, -10]), 9), dot(add(p.kn, [18, -10]), 7, 'art-plate')],
-    }),
-  },
-  'leg-press-calf': {
-    poses: [
-      { hip: [106, 110], lean: -22, hand: [126, 120], foot: [164, 108], toe: -85 },
-      { hip: [100, 108], lean: -22, hand: [120, 118], foot: [164, 108], toe: -55 },
-    ],
-    arrow: [[160, 74], [182, 74]],
-    draw: (p, t) => {
-      const s = stack(6, t);
+    arrow: [[182, 148], [182, 124]],
+    works: ['calves'],
+    draw: p => {
+      const thigh = add(mid(p.hip, p.kn, 0.86), [1, -12]);
       return {
         back: [
-          floorBar(10, 196),
-          ...s.parts,
-          frame([46, G - 3], [46, 150], 6),
-          frame([40, 150], [182, 128], 7),
-          frame([176, 128], [182, G - 2], 7),
-          frame([180, 80], [180, 128], 7),
-          cable(s.lid, [33, 30], [48, 30], [p.hip[0] - 18, p.hip[1] + 26]),
-          pad(add(p.hip, [-20, 14]), add(p.hip, [16, 10]), 12),
-          backPad(p),
+          floorBar(56, 170),
+          frame([84, 146], [84, G - 2], 7),
+          ...cushion([64, 146], [102, 146], 12, [0, -1]),
+          box(124, 156, 20, 10, 'art-pad-fill', 2),
+          frame([160, 104], [160, G - 2], 7),
         ],
-        front: [pad([172, 76], [175, 128], 8), grip(add(p.ha, [-5, 0]), add(p.ha, [5, 0]))],
+        front: [
+          lever([160, 104], thigh, 6),
+          dot([146, 104 + (thigh[1] - 104) * 0.35], 11, 'art-plate'),
+          dot([160, 104], 5, 'art-pulley'),
+          pad(add(thigh, [-8, 0]), add(thigh, [8, 0]), 9),
+          grip(p.ha, add(p.ha, [0, 8]), 5),
+        ],
       };
     },
   },
+  'leg-press-calf': {
+    poses: [
+      { hip: [104, 117], lean: -24, hand: [108, 117], foot: [164, 104], toe: -98 },
+      { hip: [97, 118.5], lean: -24, hand: [101, 118.5], foot: [158, 103], toe: -60 },
+    ],
+    arrow: [[118, 34], [96, 37]],
+    works: ['calves'],
+    draw: (p, t) => legPressMachine(p, t * 0.4),
+  },
   'standing-calf-raise': {
     poses: [
-      { hip: [104, 102], lean: 2, hand: [110, 140], hand2: [142, 86], foot: [110, 160], arm: -1, arm2: 1, toe: 12 },
-      { hip: [104, 94], lean: 2, hand: [110, 132], hand2: [142, 86], foot: [110, 152], arm: -1, arm2: 1, toe: 45 },
+      { hip: [110, 88], lean: 2, hand: [116, 88], hand2: [142, 66], foot: [110, 154], toe: -10 },
+      { hip: [110, 77], lean: 2, hand: [116, 77], hand2: [142, 66], foot: [110, 145], toe: 38 },
     ],
-    arrow: [[82, 146], [82, 122]],
-    draw: () => ({ back: [frame([146, 36], [146, G - 2], 7), box(100, 158, 28, 10, 'art-pad-fill', 2)], front: [] }),
+    arrow: [[82, 146], [82, 120]],
+    works: ['calves'],
+    scale: 0.82,
+    draw: () => ({ back: [post(146), box(110, 158, 32, 10, 'art-pad-fill', 2)], front: [] }),
     extra: p => dumbbell(add(p.ha, [0, 3]), 0, 18),
   },
   'push-up': {
     poses: [
-      { hip: [99, 149], sh: [144, 142], hand: [148, 160], foot: [34, 158], arm: 1, leg: 1, toe: 75 },
-      { hip: [94, 130], sh: [137, 113], hand: [148, 160], foot: [34, 158], arm: 1, leg: 1, toe: 75 },
+      { hip: mid([34, 149], [142, 140], 0.59), sh: [142, 140], hand: [147, 157], foot: [34, 149], toe: 74 },
+      { hip: mid([34, 149], [138, 111], 0.59), sh: [138, 111], hand: [147, 157], foot: [34, 149], toe: 70 },
     ],
-    arrow: [[116, 114], [116, 82]],
+    arrow: [[96, 102], [96, 74]],
+    works: ['chest', 'shoulders', 'triceps'],
     draw: () => ({ back: [pad([18, 165], [204, 165], 6)], front: [] }),
   },
-  'bodyweight-squat': {
-    poses: [
-      { hip: [108, 96], lean: 4, hand: [136, 86], foot: [116, 160], arm: 1 },
-      { hip: [84, 128], lean: 28, hand: [148, 92], foot: [116, 160], arm: 1 },
-    ],
-    arrow: [[164, 84], [164, 122]],
-    draw: () => ({ back: [], front: [] }),
-  },
+  'bodyweight-squat': SQUAT,
   'reverse-lunge': {
     poses: [
-      { hip: [118, 96], lean: 2, hand: [116, 94], foot: [122, 160], foot2: [110, 160], leg: -1, leg2: -1, arm: 1 },
-      { hip: [112, 124], lean: 6, hand: [112, 120], foot: [142, 160], foot2: [72, 158], leg: -1, leg2: -1, arm: 1, toe2: 65 },
+      { hip: [130, 96], lean: 2, hand: [134, 90], foot: [132, 162], foot2: [128, 162], toe2: 0 },
+      { hip: [104, 125], lean: 5, hand: [108, 119], foot: [132, 162], foot2: [72, 151], toe2: 58 },
     ],
-    arrow: [[160, 92], [160, 128]],
-    draw: () => ({ back: [], front: [] }),
+    arrow: [[166, 92], [166, 126]],
+    works: ['quads', 'glutes'],
+    scale: 0.9,
+    draw: nothing,
   },
   'floor-lat-pulldown': {
     poses: [
-      { hip: [102, 156], sh: [148, 148], head: [164, 138], hand: [194, 140], foot: [36, 156], leg: 1, arm: 1, toe: 100 },
-      { hip: [102, 156], sh: [147, 139], head: [164, 129], hand: [142, 146], foot: [36, 156], leg: 1, arm: 1, toe: 100 },
+      { hip: [102, 151], sh: [147, 143], head: [164, 135], elbow: [170, 142], hand: [194, 147], foot: [36, 154], toe: 164 },
+      { hip: [102, 151], sh: [146, 140], head: [163, 131], elbow: [126, 144], hand: [148, 151], foot: [36, 154], toe: 164 },
     ],
-    arrow: [[192, 114], [156, 114]],
+    arrow: [[192, 116], [156, 116]],
+    works: ['back'],
     draw: () => ({ back: [pad([18, 165], [214, 165], 6)], front: [] }),
   },
   'slider-leg-curl': {
     poses: [
-      { hip: [104, 136], sh: [60, 152], head: [42, 154], hand: [106, 160], foot: [168, 158], leg: -1, arm: 1, toe: -75 },
-      { hip: [104, 126], sh: [60, 152], head: [42, 154], hand: [106, 160], foot: [134, 158], leg: -1, arm: 1, toe: -55 },
+      { hip: [102, 133], sh: [60, 152], head: [42, 151], hand: [106, 157], foot: [163, 159], toe: -76 },
+      { hip: [98, 126], sh: [60, 152], head: [42, 151], hand: [106, 157], foot: [130, 161], toe: -10 },
     ],
-    arrow: [[170, 134], [140, 134]],
+    arrow: [[186, 134], [156, 134]],
+    works: ['hamstrings', 'glutes'],
     draw: p => ({
-      back: [pad([20, 165], [116, 165], 6), ln([p.an[0] - 8, 164], [p.an[0] + 12, 164], 'art-grip', 6)],
+      back: [pad([20, 165], [112, 165], 6), ln([p.an[0] - 8, 167], [p.an[0] + 14, 167], 'art-grip', 4)],
       front: [],
     }),
   },
   'hamstring-walkout': {
     poses: [
-      { hip: [104, 126], sh: [60, 152], head: [42, 154], hand: [106, 160], foot: [140, 158], foot2: [132, 158], leg: -1, leg2: -1, arm: 1, toe: -35, toe2: -35 },
-      { hip: [104, 138], sh: [60, 152], head: [42, 154], hand: [106, 160], foot: [168, 158], foot2: [154, 158], leg: -1, leg2: -1, arm: 1, toe: -75, toe2: -65 },
+      { hip: [98, 126], sh: [60, 152], head: [42, 151], hand: [106, 157], foot: [138, 156], foot2: [130, 156], toe: -20, toe2: -14 },
+      { hip: [102, 133], sh: [60, 152], head: [42, 151], hand: [106, 157], foot: [162, 154], foot2: [150, 155], toe: -72, toe2: -60 },
     ],
-    arrow: [[144, 134], [174, 134]],
+    arrow: [[158, 128], [186, 128]],
+    works: ['hamstrings', 'glutes'],
     draw: () => ({ back: [pad([18, 165], [204, 165], 6)], front: [] }),
   },
   'prone-floor-row': {
     poses: [
-      { hip: [102, 156], sh: [147, 146], head: [164, 139], hand: [188, 156], foot: [36, 156], leg: 1, arm: 1, toe: 100 },
-      { hip: [102, 156], sh: [146, 138], head: [163, 128], hand: [132, 146], foot: [36, 156], leg: 1, arm: 1, toe: 100 },
+      { hip: [102, 151], sh: [147, 143], head: [164, 135], elbow: [165, 152], hand: [187, 157], foot: [36, 154], toe: 164 },
+      { hip: [102, 151], sh: [145, 137], head: [161, 126], elbow: [122, 130], hand: [134, 150], foot: [36, 154], toe: 164 },
     ],
-    arrow: [[186, 126], [150, 126]],
+    arrow: [[190, 106], [156, 106]],
+    works: ['back'],
     draw: () => ({ back: [pad([18, 165], [208, 165], 6)], front: [] }),
   },
   'towel-door-row': {
     poses: [
-      { hip: [92, 110], sh: [66, 72], hand: [112, 86], foot: [134, 160], arm: 1, leg: -1, toe: -25 },
-      { hip: [118, 98], sh: [108, 54], hand: [132, 84], foot: [134, 160], arm: 1, leg: -1, toe: -10 },
+      { hip: [102, 106], lean: -28, hand: [122, 84], foot: [134, 162], toe: -8 },
+      { hip: [124, 98], lean: -6, hand: [140, 76], foot: [134, 162], toe: 0 },
     ],
-    arrow: [[82, 54], [112, 46]],
+    arrow: [[88, 36], [116, 28]],
+    works: ['back'],
+    scale: 0.9,
     draw: p => ({
       back: [
-        frame([186, 18], [186, G - 2], 8),
-        dot([180, 96], 5, 'art-pulley'),
-        spec('line', { x1: 180, y1: 96, x2: p.ha[0], y2: p.ha[1], class: 'art-band', 'stroke-width': 4.5 }),
+        frame([190, 10], [190, G - 2], 9),
+        dot([184, 92], 5, 'art-pulley'),
+        spec('line', { x1: 184, y1: 92, x2: p.ha[0], y2: p.ha[1], class: 'art-band', 'stroke-width': 4.5 }),
       ],
       front: [],
     }),
   },
   'pike-pushup': {
     poses: [
-      { hip: [96, 98], sh: [128, 128], hand: [160, 160], foot: [68, 158], arm: -1, leg: -1, toe: 60 },
-      { hip: [104, 106], sh: [140, 136], hand: [160, 160], foot: [68, 158], arm: -1, leg: -1, toe: 60 },
+      { hip: [91, 91], sh: [122, 125], hand: [160, 157], foot: [64, 150], toe: 40 },
+      { hip: [104, 98], sh: [137, 130], hand: [160, 157], foot: [64, 150], toe: 44 },
     ],
-    arrow: [[160, 106], [176, 128]],
+    arrow: [[150, 92], [168, 112]],
+    works: ['shoulders', 'triceps'],
     draw: () => ({ back: [pad([20, 165], [204, 165], 6)], front: [] }),
   },
   'floor-back-extension': {
     poses: [
-      { hip: [102, 156], sh: [148, 152], head: [166, 150], hand: [162, 154], foot: [36, 156], leg: 1, arm: -1, toe: 100 },
-      { hip: [102, 156], sh: [144, 136], head: [160, 128], hand: [158, 132], foot: [36, 146], leg: 1, arm: -1, toe: 110 },
+      { hip: [102, 151], sh: [148, 149], head: [166, 146], elbow: [152, 158], hand: [167, 152], foot: [36, 154], toe: 164 },
+      { hip: [102, 151], sh: [143, 131], head: [158, 119], elbow: [150, 146], hand: [161, 127], foot: [36, 154], toe: 164 },
     ],
-    arrow: [[180, 146], [180, 118]],
+    arrow: [[192, 146], [192, 118]],
+    works: ['lower-back', 'glutes'],
     draw: () => ({ back: [pad([18, 165], [208, 165], 6)], front: [] }),
   },
   'bodyweight-calf-raise': {
     poses: [
-      { hip: [104, 102], lean: 2, hand: [144, 86], hand2: [104, 134], foot: [110, 160], arm: 1, arm2: -1, toe: 10 },
-      { hip: [104, 92], lean: 2, hand: [144, 84], hand2: [104, 124], foot: [110, 150], arm: 1, arm2: -1, toe: 48 },
+      { hip: [110, 88], lean: 2, hand: [142, 66], foot: [110, 154], toe: -10 },
+      { hip: [110, 77], lean: 2, hand: [142, 66], foot: [110, 145], toe: 38 },
     ],
     arrow: [[82, 146], [82, 120]],
-    draw: () => ({ back: [frame([148, 32], [148, G - 2], 7), box(96, 158, 30, 10, 'art-pad-fill', 2)], front: [] }),
+    works: ['calves'],
+    scale: 0.82,
+    draw: () => ({ back: [post(146), box(110, 158, 32, 10, 'art-pad-fill', 2)], front: [] }),
   },
 
   /* ---------- Warm-up and stretch steps ---------- */
@@ -1544,22 +1654,24 @@ const SCENES: Record<string, SceneDef | FrontScene> = {
   /* ---------- Custom exercise placeholders ---------- */
 
   'custom-weight': {
-    poses: [
-      { hip: [112, 98], lean: 0, hand: [126, 126], hand2: [98, 118], foot: [118, 160], foot2: [100, 160], arm: -1 },
-      { hip: [112, 98], lean: 0, hand: [130, 82], hand2: [98, 118], foot: [118, 160], foot2: [100, 160], arm: -1 },
-    ],
+    poses: [{ hip: [112, 96], hand: [136, 72], hand2: [118, 96], foot: [112, 162] }],
     hold: true,
-    draw: () => ({ back: [], front: [] }),
+    works: [],
+    scale: 0.9,
+    draw: nothing,
     extra: p => dumbbell(add(p.ha, [2, 0]), 0, 20),
   },
   'custom-reps': {
-    poses: [{ hip: [108, 98], lean: 4, hand: [138, 86], foot: [116, 160], foot2: [98, 160], arm: 1 }],
+    poses: [{ hip: [108, 98], lean: 4, hand: [140, 78], foot: [120, 162], foot2: [94, 162], toe2: 0 }],
     hold: true,
-    draw: () => ({ back: [], front: [] }),
+    works: [],
+    scale: 0.9,
+    draw: nothing,
   },
   'custom-time': {
-    poses: [{ hip: [96, 140], lean: 79, hand: [166, 158], foot: [30, 155], arm: 1, toe: 80 }],
+    poses: [{ hip: [96, 138], lean: 81, hand: [166, 157], foot: [30, 148], toe: 72 }],
     hold: true,
+    works: [],
     draw: () => ({ back: [pad([18, 165], [200, 165], 6)], front: [] }),
   },
 };
@@ -1568,7 +1680,7 @@ const BEND_DEFAULTS = { arm: 1, leg: -1 };
 
 function mixPose(a: PoseInput, b: PoseInput, t: number): PoseInput {
   const out: PoseInput = { ...b };
-  for (const k of ['hip', 'sh', 'head', 'hand', 'foot', 'hand2', 'foot2'] as const) {
+  for (const k of ['hip', 'sh', 'head', 'hand', 'elbow', 'foot', 'hand2', 'foot2'] as const) {
     const av = a[k];
     const bv = b[k];
     if (av && bv) out[k] = [av[0] + (bv[0] - av[0]) * t, av[1] + (bv[1] - av[1]) * t];
@@ -1589,7 +1701,7 @@ function mixPose(a: PoseInput, b: PoseInput, t: number): PoseInput {
 
 function frontSpecs(scene: FrontScene, t: number, effort: number): SvgSpec[] {
   const p = scene.front(t);
-  return frontFigure(p, scene.works, effort, scene.held?.(p, t) ?? []);
+  return [...(scene.back?.() ?? []), ...frontFigure(p, scene.works, effort, scene.held?.(p, t) ?? [])];
 }
 
 function sideSpecs(scene: SceneDef, t: number, effort: number): SvgSpec[] {
@@ -1598,11 +1710,11 @@ function sideSpecs(scene: SceneDef, t: number, effort: number): SvgSpec[] {
   const { back, front } = scene.draw(p, t);
   return [
     ...back,
-    ...(scene.works ? [...detailedFigure(p), ...muscleGlow(p, scene.works, effort, 'torso')] : figure(p)),
+    ...detailedFigure(p),
+    ...muscleGlow(p, scene.works, effort, 'torso'),
     ...front,
-    ...(scene.works
-      ? [...detailedArm(p.sh, p.el, p.ha), ...muscleGlow(p, scene.works, effort, 'arm')]
-      : arm(p)),
+    ...detailedArm(p.sh, p.el, p.ha),
+    ...muscleGlow(p, scene.works, effort, 'arm'),
     ...(scene.extra ? scene.extra(p) : []),
   ];
 }

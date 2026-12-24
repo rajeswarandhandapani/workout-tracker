@@ -16,8 +16,6 @@
   --wt-art-lever: color-mix(in oklab, var(--color-base-content) 55%, var(--color-base-200));
   --wt-art-cable: color-mix(in oklab, var(--color-base-content) 48%, var(--color-base-200));
   --wt-art-body: var(--color-primary);
-  --wt-art-arm: color-mix(in oklab, var(--color-primary) 78%, var(--color-base-content));
-  --wt-art-far: color-mix(in oklab, var(--color-primary) 42%, var(--color-base-100));
   --wt-art-skin: #cf9670;
   --wt-art-hair: #3b2a22;
   --wt-art-shorts: color-mix(in oklab, #39445a 72%, var(--color-base-content)); /* lighter on dark themes, so the far leg shows */
@@ -549,10 +547,6 @@ wt-day-cell {
 .art-pulley { fill: var(--wt-art-lever); }
 .art-tower { fill: var(--wt-art-tower); }
 .art-plate { fill: var(--wt-art-plate); }
-.art-body { stroke: var(--wt-art-body); }
-.art-body-fill { fill: var(--wt-art-body); }
-.art-body.art-arm { stroke: var(--wt-art-arm); }
-.art-far { stroke: var(--wt-art-far); }
 
 /* Detailed figure: the far-side limbs use the same colors, shaded. */
 .art-skin { fill: var(--wt-art-skin); }

@@ -506,8 +506,9 @@ test('every built-in exercise and non-watch routine step has art and every non-p
   assert.deepEqual(noAnim, []);
 });
 
-test('every warm-up and stretch step draws the detailed figure with valid numbers', () => {
-  for (const step of Object.values(ROUTINES).flatMap(r => r.steps.filter(s => !s.watch))) {
+test('every exercise and routine step draws the figure with valid numbers', () => {
+  const steps = Object.values(ROUTINES).flatMap(r => r.steps.filter(s => !s.watch));
+  for (const step of [...MOVES, ...steps]) {
     for (const t of [0, 0.3, 0.5, 1, 1.5, 2]) {
       const specs = panelSpecs(step.id, t);
       assert.ok(specs.some(s => s.attrs.class === 'art-skin'), `${step.id} uses the detailed figure`);
