@@ -956,6 +956,115 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await y2027Page.locator('svg').first().getByText('150 min').first().waitFor();
   await y2027Ctx.close();
 
+  // Tuesday Dec 29, 2026: the week belongs to the 2027 plan although the year has not changed yet.
+  const fixCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await setupMockCloudSync(fixCtx);
+  const fix = await fixCtx.newPage();
+  fix.setDefaultTimeout(5000);
+  fix.on('pageerror', e => errors.push(e.message));
+  await fix.clock.install({ time: new Date('2026-12-29T09:00:00') });
+  await fix.goto(URL);
+  await signIn(fix, 'alexfix', 'test-pass');
+  await fix.getByText('synced to your account').waitFor();
+  assert.equal(await fix.getByText('Your logs stay on this device').count(), 0);
+  await fix.locator('input[type=date]').fill('2026-11-09');
+  await fix.getByRole('button', { name: 'Start the plan' }).click();
+  await fix.getByRole('heading', { name: 'Today, Dec 29' }).waitFor();
+
+  // Progress opens on the tab that holds this week, and cards are spaced apart on every page.
+  const cardsApart = async (host, label) => {
+    const gaps = await fix.locator(host).evaluate(el => {
+      const boxes = [...el.children].map(c => c.getBoundingClientRect()).filter(b => b.height > 0);
+      return boxes.slice(1).map((b, i) => Math.round(b.top - boxes[i].bottom));
+    });
+    assert.ok(gaps.length > 0 && gaps.every(g => g === 14), `${label} card gaps: ${gaps}`);
+    await noOverflow(fix, label);
+  };
+  await nav(fix, 'Progress');
+  await fix.locator('[data-period="Q1"][aria-selected="true"]').waitFor();
+  await fix.locator('.calendar [data-date="2026-12-29"]').waitFor();
+  await cardsApart('wt-progress-page', 'Progress');
+  await nav(fix, 'Plan');
+  await fix.locator('wt-plan-page').waitFor();
+  await cardsApart('wt-plan-page', 'Plan');
+  await nav(fix, 'Data');
+  await fix.locator('wt-data-page').waitFor();
+  await cardsApart('wt-data-page', 'Data');
+  await nav(fix, 'Today');
+  await testId(fix, 'mode-switcher').locator('[data-mode="lower-body"]').click();
+  await tile(fix, 'leg-press').waitFor();
+  await cardsApart('wt-today-page', 'Today');
+
+  // Back closes the sheet, keeps the page and scroll position, saves what was being typed, and returns focus.
+  const sheet = testId(fix, 'exercise-modal');
+  const focusInSheet = () => fix.evaluate(() => Boolean(document.activeElement.closest('[data-testid="exercise-modal"]')));
+  const focusedTile = () => fix.evaluate(() => document.activeElement.getAttribute('data-exercise'));
+  await openExercise(fix, 'leg-press');
+  await fix.waitForFunction(() => document.activeElement.closest('[data-testid="exercise-modal"]'));
+  const scrolled = await fix.evaluate(() => window.scrollY);
+  assert.ok(scrolled > 0, 'the tile is below the first screen');
+  await weight(fix, 'leg-press', 0).fill('165');
+  await fix.goBack();
+  await sheet.waitFor({ state: 'hidden' });
+  await fix.getByRole('heading', { name: 'Today, Dec 29' }).waitFor();
+  assert.equal(await fix.evaluate(() => window.scrollY), scrolled, 'Back keeps the scroll position');
+  assert.equal(await focusedTile(), 'leg-press');
+  await waitText(tile(fix, 'leg-press').locator('[data-testid="tile-badge"]'), '165 lb');
+
+  // The typed weight survives closing, stepping to another exercise, and a reload, without counting as a done set.
+  await openExercise(fix, 'leg-press');
+  assert.equal(await weight(fix, 'leg-press', 0).inputValue(), '165');
+  await weight(fix, 'leg-press', 0).fill('170');
+  await fix.getByRole('button', { name: 'Next exercise' }).click();
+  await fix.getByRole('button', { name: 'Previous exercise' }).click();
+  assert.equal(await weight(fix, 'leg-press', 0).inputValue(), '170');
+  await weight(fix, 'leg-press', 0).fill('175');
+  await fix.keyboard.press('Escape');
+  await sheet.waitFor({ state: 'hidden' });
+  await fix.reload();
+  await waitText(tile(fix, 'leg-press').locator('[data-testid="tile-progress"]'), '0/3');
+  await openExercise(fix, 'leg-press');
+  assert.equal(await weight(fix, 'leg-press', 0).inputValue(), '175');
+
+  // The rest timer carries on after a reload, and Skip clears it for good.
+  await tick(fix, 'leg-press', 0).click();
+  await fix.locator('#rest').waitFor();
+  for (let i = 0; i < 40; i++) {
+    await fix.keyboard.press(i < 30 ? 'Tab' : 'Shift+Tab');
+    assert.ok(
+      (await focusInSheet()) || (await fix.evaluate(() => Boolean(document.activeElement.closest('#rest, #toast')))),
+      'Tab stays in the sheet and timer',
+    );
+  }
+  await fix.clock.fastForward(20000);
+  await fix.reload();
+  await fix.locator('#rest').waitFor();
+  await waitText(fix.locator('#rest-label'), 'Rest · Leg press machine');
+  const [mins, secs] = (await fix.locator('#rest-time').textContent()).trim().split(':').map(Number);
+  const left = mins * 60 + secs;
+  assert.ok(left > 40 && left <= 70, `timer resumed with ${left}s left`);
+  await fix.locator('[data-rest="skip"]').click();
+  await fix.reload();
+  await tile(fix, 'leg-press').waitFor();
+  assert.equal(await fix.locator('#rest').isVisible(), false);
+
+  // A double tap on Close goes back once, and removing an exercise leaves no extra Back step.
+  await nav(fix, 'Plan');
+  await fix.locator('wt-plan-page').waitFor();
+  await nav(fix, 'Today');
+  await openExercise(fix, 'leg-curl');
+  await fix.getByRole('button', { name: 'Close exercise' }).evaluate(b => { b.click(); b.click(); });
+  await sheet.waitFor({ state: 'hidden' });
+  await tile(fix, 'leg-curl').waitFor();
+  await openExercise(fix, 'leg-curl');
+  await exercise(fix, 'leg-curl').getByRole('button', { name: 'Remove Seated leg curl machine' }).click();
+  await exercise(fix, 'leg-curl').getByRole('button', { name: 'Today only' }).last().click();
+  await sheet.waitFor({ state: 'hidden' });
+  await fix.waitForFunction(() => !history.state?.wtSheet);
+  await fix.goBack();
+  await fix.locator('wt-plan-page').waitFor();
+  await fixCtx.close();
+
   assert.deepEqual(errors, [], 'page errors');
   assert.deepEqual(external, [], 'requests to other sites');
   await browser.close();

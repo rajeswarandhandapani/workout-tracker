@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_REMINDER, activeGymSplitFor, addDays, cleanSettings, daysSinceLastGym, effectiveModeFor, effectivePlanFor, exerciseHistory, isEmptyDay, lastCardio, lastPerformance, makeBackup, makeCalendar, mondayOf, moderateMinutes, nextMonday, parseBackup, planDone, programRows, programTotals, programWeek, quarterOfWeek, quarterRows, readyToIncrease, reminderDue, reminderFor, routineIdsForSplit, scheduledModeFor, setCountFor, setsDone, statusOf, weekCardioGoal, weekSummary, withSplitRoutine, dayExerciseIds, suggestNext, yearMonthRows, yearQuarter, yearRows, yearWeekNumber, programRows2026, weekDates, weekdayOf } from '../src/app/domain/logic.ts';
+import { DEFAULT_REMINDER, activeGymSplitFor, addDays, cleanSettings, daysSinceLastGym, effectiveModeFor, effectivePlanFor, exerciseHistory, isEmptyDay, lastCardio, lastPerformance, makeBackup, makeCalendar, mondayOf, moderateMinutes, nextMonday, parseBackup, planDone, programRows, programTotals, programWeek, quarterOfWeek, quarterRows, readyToIncrease, reminderDue, reminderFor, routineIdsForSplit, scheduledModeFor, setCountFor, setsDone, statusOf, weekCardioGoal, weekSummary, withSplitRoutine, dayExerciseIds, suggestNext, yearMonthRows, yearQuarter, yearRows, yearWeekNumber, programRows2026, weekDates, weekdayOf, hasSetRows, parseSavedTimer, progressPeriodFor } from '../src/app/domain/logic.ts';
 import { ALL_FAMILIES, BLOCKS_2027, CARDIO_RAMP_2027, CONSISTENCY_TARGET, DAY_MODES, EXTRA_FAMILIES, GYM_SPLITS, HOLIDAY_CARDIO_GOAL, HOLIDAY_WEEKS_2027, MISSED_DAY_NOTES, PLAN_2027_START, PROGRESSION_NOTES, SCHEDULE_2027, SPLIT_EXERCISES, WORKOUT_MODES, YEAR_WEEKS, blockOfDate, cardioGoalForWeek, consistencyGoal, is2027Plan, lookupMove, customMove, MAX_SETS, EXERCISES, MOVES, ROUTINES, STEP_IDS, TOTAL_SETS, alternatesOf, familyMembers, gifUrl, homeMoveFor, moveById, plannedSetsFor, sameFamily, scheduleForDate, target, videoUrl } from '../src/app/domain/plan.ts';
 import { hasAnimation, hasArt, momentOf, panelSpecs } from '../src/app/domain/art.ts';
 import {
@@ -935,4 +935,31 @@ test('split-specific warm-ups and cool-downs have unique art, animations, and ba
   const days = [{ date: '2027-01-04', steps: { 'up-watch': true, 'up-rolls': true, 'us-shoulder': true, 'lp-ankle': true, 'ls-calf': true } }];
   const parsed = parseBackup(makeBackup(days, { startDate: '2027-01-01' }, '2027-01-04T00:00:00Z'));
   assert.deepEqual(parsed.days[0].steps, days[0].steps);
+});
+
+test('Progress opens on the tab that holds the current week, including weeks that cross a boundary', () => {
+  assert.equal(progressPeriodFor('2026-12-27'), '2026');
+  for (const [iso, tab] of [['2026-12-28', 'Q1'], ['2026-12-31', 'Q1'], ['2027-01-01', 'Q1'], ['2027-03-30', 'Q2'], ['2027-06-30', 'Q3'], ['2027-12-31', 'Q4']]) {
+    assert.equal(progressPeriodFor(iso), tab, iso);
+    const rows = quarterRows({}, 2027, Number(tab[1]));
+    assert.ok(rows.some(r => r.monday === mondayOf(iso)), `${tab} shows the week of ${iso}`);
+  }
+});
+
+test('weights typed ahead of a set are kept without counting as a logged day', () => {
+  const typed = { date: '2026-12-29', gym: gym('leg-press', [set(165, 12, false)]) };
+  assert.equal(hasSetRows(typed), true);
+  assert.equal(isEmptyDay(typed), true);
+  assert.equal(setsDone(typed), 0);
+  assert.equal(hasSetRows({ date: 'x', gym: { sets: {} } }), false);
+  assert.equal(hasSetRows(undefined), false);
+});
+
+test('a saved timer resumes only while it still has time left', () => {
+  const now = 1_000_000;
+  const timer = { end: now + 40_000, total: 90_000, label: 'Rest · Plank', beep: false };
+  assert.deepEqual(parseSavedTimer(JSON.stringify(timer), now), timer);
+  assert.equal(parseSavedTimer(JSON.stringify(timer), now + 40_000), null, 'already over');
+  assert.equal(parseSavedTimer(JSON.stringify(timer), now - 3_600_000), null, 'clock moved back');
+  for (const bad of [null, '', '{', '[]', '{"end":"soon","total":1}']) assert.equal(parseSavedTimer(bad, now), null);
 });

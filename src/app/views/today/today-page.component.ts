@@ -91,7 +91,7 @@ import { RoutineCardComponent } from './routine-card.component';
               (input)="setupDate.set($any($event.target).value)"
             />
           </label>
-          <p class="text-xs opacity-75 m-0">Weeks run Monday to Sunday. Your logs stay on this device.</p>
+          <p class="text-xs opacity-75 m-0">Weeks run Monday to Sunday. Your logs are saved on this device and synced to your account.</p>
           <button type="button" class="btn btn-primary min-h-11" (click)="startPlan()">Start the plan</button>
         </div>
       </section>
