@@ -936,15 +936,34 @@ const SCENES: Record<string, SceneDef> = {
   },
   'shoulder-press': {
     poses: [
-      { hip: [92, 130], lean: -6, hand: [106, 80], foot: [124, 160], arm: 1 },
-      { hip: [92, 130], lean: -6, hand: [106, 42], foot: [124, 160], arm: 1 },
+      { hip: [122, 130], lean: -6, hand: [132, 77], foot: [156, 162] },
+      { hip: [122, 130], lean: -6, hand: [129, 38], foot: [156, 162] },
     ],
-    arrow: [[130, 78], [130, 44]],
+    arrow: [[158, 82], [158, 48]],
+    works: ['shoulders', 'triceps'],
+    track: t => ({ hand: orbit([76, 62], 58, 15 - 39 * t) }),
     draw: (p, t) => {
-      const s = stack(172, t);
+      const s = stack(38, t);
+      const pivot: Vec2 = [76, 62];
+      const crank = add(pivot, [p.ha[0] - pivot[0], p.ha[1] - pivot[1]], -0.15);
       return {
-        back: [floorBar(50, 200), ...s.parts, ...seat(74, 110, 143, 92), frame([68, G - 2], [68, 84], 7), backPad(p), lever([74, 90], p.ha, 6), cable([74, 90], [160, 34], [185, 34], s.lid)],
-        front: [grip(add(p.ha, [-6, 0]), add(p.ha, [6, 0]))],
+        back: [
+          floorBar(40, 176),
+          ...s.parts,
+          frame([64, 34], [76, 34], 7),
+          frame([76, 34], [76, G - 2], 7),
+          frame([76, 112], [104, 112], 6),
+          frame([122, 146], [122, G - 2], 7),
+          ...cushion([104, 146], [142, 146], 12, [0, -1]),
+          cable(crank, [67, 34], [51, 34], s.lid),
+          pulley([67, 34]),
+          lever(farOff(pivot), farOff(p.ha), 4),
+          lever(pivot, p.ha, 6),
+          dot(pivot, 9, 'art-pulley'),
+          dot(pivot, 3.2, 'art-pin'),
+          ...backCushion(p),
+        ],
+        front: [grip(add(p.ha, [-7, 0]), add(p.ha, [8, 0]), 6)],
       };
     },
   },
