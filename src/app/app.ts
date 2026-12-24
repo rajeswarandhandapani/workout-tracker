@@ -1,44 +1,43 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
-import { AppShellComponent, type KitNavItem } from './kit/app-shell.component';
+import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core';
+import { Router, RouterOutlet } from '@angular/router';
+import { AppShellComponent } from './kit/app-shell.component';
 import { CloudSyncService } from './kit/cloud-sync.service';
 import { RestTimerComponent } from './components/rest-timer.component';
-import { WorkoutStateService } from './services/workout-state.service';
+import { SyncNoticeComponent } from './components/sync-notice.component';
+import { TabBarComponent } from './components/tab-bar.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AppShellComponent, RouterOutlet, RestTimerComponent],
+  imports: [AppShellComponent, RouterOutlet, RestTimerComponent, SyncNoticeComponent, TabBarComponent],
+  // The kit's top header stays unused (hidden in styles.css): the tab bar and Settings replace it.
   template: `
-    <kit-app-shell
-      brand="Workout Tracker"
-      [navItems]="navItems"
-      [requireAuth]="true"
-      (click)="onShellClick($event)"
-    >
+    <kit-app-shell brand="Workout Tracker" [navItems]="[]" [requireAuth]="true">
+      <wt-sync-notice />
       <router-outlet />
     </kit-app-shell>
     @if (sync.signedIn()) {
       <wt-rest-timer />
     }
+    @if (unlocked()) {
+      <wt-tab-bar />
+    }
   `,
 })
 export class App {
-  private readonly state = inject(WorkoutStateService);
+  private readonly router = inject(Router);
   readonly sync = inject(CloudSyncService);
+  readonly unlocked = computed(() => this.sync.signedIn() && this.sync.status() !== 'locked');
 
-  readonly navItems: KitNavItem[] = [
-    { label: 'Today', path: '/', exact: true },
-    { label: 'Progress', path: '/progress' },
-    { label: 'Plan', path: '/plan' },
-    { label: 'Data', path: '/data' },
-  ];
+  private wasSignedIn = false;
 
-  onShellClick(event: Event): void {
-    const btn = (event.target as HTMLElement | null)?.closest('header nav button');
-    if (btn?.textContent?.trim() === 'Today') {
-      this.state.openDate(this.state.today());
-    }
+  constructor() {
+    // Signing out happens in Settings, so the next sign-in should start on Today.
+    effect(() => {
+      const signedIn = this.sync.signedIn();
+      if (this.wasSignedIn && !signedIn) void this.router.navigateByUrl('/');
+      this.wasSignedIn = signedIn;
+    });
   }
 }

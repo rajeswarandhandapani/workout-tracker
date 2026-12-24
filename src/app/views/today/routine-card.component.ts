@@ -15,6 +15,7 @@ import type { WorkoutDay } from '../../domain/models';
 import { ROUTINES, type RoutineKey, gifUrl, videoUrl } from '../../domain/plan';
 import { RestTimerService } from '../../services/rest-timer.service';
 import { WorkoutStateService } from '../../services/workout-state.service';
+import { revealPart } from './reveal-part';
 
 const stamp = (seconds: number): string =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -27,18 +28,19 @@ const stamp = (seconds: number): string =>
   template: `
     <details
       #detailsRef
-      class="card bg-base-100 border border-base-300 shadow-xs routine"
+      class="routine workout-part"
       [attr.data-routine]="routineKey()"
-      [open]="initialOpen()"
     >
-      <summary class="flex items-center justify-between gap-2.5 p-4 min-h-12 select-none">
-        <span class="flex flex-1 items-baseline gap-2 flex-wrap min-w-0">
-          <h2 class="text-base font-bold m-0">{{ routine().title }}</h2>
-          <span class="text-xs opacity-70">{{ routine().time }}</span>
-        </span>
-        <span class="text-sm opacity-75 tabular-nums" [attr.data-testid]="routineKey() + '-count'">
-          {{ doneCount() }} of {{ routine().steps.length }}
-        </span>
+      <summary>
+        <h3 class="part-title">{{ title() }}</h3>
+        @if (doneCount() === routine().steps.length) {
+          <span class="done-mark" aria-hidden="true">✓</span>
+          <span class="sr-only" [attr.data-testid]="routineKey() + '-count'">{{ doneCount() }} of {{ routine().steps.length }}</span>
+        } @else if (doneCount() > 0) {
+          <span class="part-note" [attr.data-testid]="routineKey() + '-count'">{{ doneCount() }} of {{ routine().steps.length }}</span>
+        } @else {
+          <span class="part-note">{{ routine().steps.length }} steps, {{ routine().time.toLowerCase() }}</span>
+        }
       </summary>
 
       <div class="px-4 pb-3 flex flex-col">
@@ -55,7 +57,7 @@ const stamp = (seconds: number): string =>
                 />
                 <span class="flex flex-col min-w-0">
                   <strong class="text-sm font-semibold leading-snug">{{ step.text }}</strong>
-                  <span class="text-xs opacity-70 leading-snug">{{ step.detail }}</span>
+                  <span class="part-note">{{ step.detail }}</span>
                 </span>
               </label>
 
@@ -75,7 +77,7 @@ const stamp = (seconds: number): string =>
               @if (step.seconds; as secs) {
                 <button
                   type="button"
-                  class="btn btn-outline btn-sm min-w-16 shrink-0 tabular-nums"
+                  class="btn btn-outline btn-sm min-h-11 min-w-16 shrink-0 tabular-nums"
                   [attr.aria-label]="'Start ' + formatStamp(secs) + ' timer for ' + step.text"
                   (click)="startTimer(secs, step.text)"
                 >
@@ -119,18 +121,25 @@ export class RoutineCardComponent {
     const steps = this.day().steps;
     return this.routine().steps.filter(s => steps?.[s.id] === true).length;
   });
-  readonly initialOpen = computed(() => this.doneCount() < this.routine().steps.length);
+  readonly title = computed(() => (this.routineKey().endsWith('-pre') ? 'Warm-up' : 'Cool-down'));
 
   constructor() {
+    let prevDate = '';
     effect(() => {
+      const date = this.day().date;
       const done = this.doneCount();
       const total = this.routine().steps.length;
-      if (this.prevDone !== -1 && done === total && this.prevDone < total) {
-        const el = this.detailsRef()?.nativeElement;
-        if (el) el.open = false;
-      }
+      const el = this.detailsRef()?.nativeElement;
+      const justFinished = this.prevDone !== -1 && done === total && this.prevDone < total;
+      // Another day starts folded, and a finished list folds itself away.
+      if (el && (justFinished || (prevDate && prevDate !== date))) el.open = false;
       this.prevDone = done;
+      prevDate = date;
     });
+  }
+
+  reveal(): void {
+    revealPart(this.detailsRef()?.nativeElement);
   }
 
   hasArtFor(id: string): boolean {

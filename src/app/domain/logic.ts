@@ -777,3 +777,34 @@ export function parseBackup(text: string): { settings: Partial<WorkoutSettings>;
     .filter(d => !isEmptyDay(d));
   return { settings, days };
 }
+
+/** Short summary of finished sets for an exercise row, such as "3 sets at 150 lb". */
+export function doneSetsSummary(sets: ReadonlyArray<SetEntry | null | undefined>, move: Pick<MoveDef, 'weighted' | 'unit'>): string {
+  const done = sets.filter((s): s is SetEntry => s?.done === true);
+  const count = `${done.length} ${done.length === 1 ? 'set' : 'sets'}`;
+  const values = done.map(s => (move.weighted ? s.weight : s.value)).filter((v): v is number => v != null);
+  if (!values.length) return count;
+  const top = Math.max(...values);
+  const unit = move.weighted ? 'lb' : move.unit;
+  if (values.some(v => v !== top)) return `${count}, up to ${top} ${unit}`;
+  return `${count} ${move.weighted ? 'at' : 'of'} ${top} ${unit}`;
+}
+
+export type WorkoutPart = 'warm-up' | 'exercise' | 'cardio' | 'cool-down';
+
+/** What the main button on Today leads to, in workout order. Null once nothing is left. */
+export function nextWorkoutPart(p: {
+  /** Something is logged or the warm-up was opened, so the warm-up is not offered again. */
+  started: boolean;
+  hasWarmUp: boolean;
+  exerciseLeft: boolean;
+  cardioLeft: boolean;
+  coolDownLeft: boolean;
+  cardioFirst: boolean;
+}): WorkoutPart | null {
+  if (!p.started && p.hasWarmUp) return 'warm-up';
+  if (p.cardioFirst && p.cardioLeft) return 'cardio';
+  if (p.exerciseLeft) return 'exercise';
+  if (p.cardioLeft) return 'cardio';
+  return p.coolDownLeft ? 'cool-down' : null;
+}

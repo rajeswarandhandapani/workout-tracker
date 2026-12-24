@@ -7,6 +7,7 @@ import {
   inject,
   input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { ToastService } from '../../kit/toast.service';
@@ -14,38 +15,43 @@ import { cardioOf, lastCardio, mondayOf, num, weekCardioGoal } from '../../domai
 import type { CardioEntry, CardioType, WorkoutDay } from '../../domain/models';
 import { CARDIO_TYPES, HEART_RATE, type ScheduleSlot, cardioName } from '../../domain/plan';
 import { WorkoutStateService } from '../../services/workout-state.service';
+import { revealPart } from './reveal-part';
 
 @Component({
   selector: 'wt-cardio-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="card bg-base-100 border border-base-300 shadow-xs">
-      <div class="card-body p-4 gap-3">
-        <h2 class="text-base font-bold m-0">Cardio</h2>
-
-        @if (entries().length) {
-          <div class="flex flex-col">
-            @for (entry of entries(); track entry.id) {
-              <div class="flex items-center justify-between gap-2 py-2 border-t border-base-300 first:border-t-0 first:pt-0">
-                <div>
-                  <strong class="text-sm font-semibold">{{ cardioTitle(entry.type) }}</strong>
-                  <p class="text-xs opacity-75 m-0">{{ entryFacts(entry) }}</p>
-                </div>
-                <button
-                  type="button"
-                  class="link text-xs opacity-80"
-                  [attr.aria-label]="'Remove ' + cardioTitle(entry.type)"
-                  (click)="removeEntry(entry)"
-                >Remove</button>
-              </div>
-            }
+    <div class="workout-part" data-testid="cardio-part">
+      @for (entry of entries(); track entry.id) {
+        <div class="cardio-entry">
+          <div class="min-w-0 flex-1">
+            <h3 class="part-title">{{ cardioTitle(entry.type) }}</h3>
+            <p class="part-note m-0">{{ entryFacts(entry) }}</p>
           </div>
-        }
+          <button
+            type="button"
+            class="text-btn"
+            [attr.aria-label]="'Remove ' + cardioTitle(entry.type)"
+            (click)="removeEntry(entry)"
+          >Remove</button>
+          <span class="done-mark" aria-hidden="true">✓</span>
+        </div>
+      }
 
+      <details #detailsRef [open]="openByDefault()">
+        <summary>
+          @if (entries().length) {
+            <span class="part-title">Log more cardio</span>
+          } @else {
+            <h3 class="part-title">{{ cardioTitle(activityType()) }}</h3>
+            <span class="tile-value">{{ plan().minutes ?? 20 }}<small> min</small></span>
+          }
+        </summary>
+        <div class="cardio-form">
         <div class="grid grid-cols-2 gap-2.5">
           <label class="flex flex-col gap-1">
-            <span class="text-xs opacity-75">Activity</span>
+            <span class="part-note">Activity</span>
             <select
               class="select select-bordered select-sm min-h-11 w-full"
               aria-label="Activity"
@@ -59,7 +65,7 @@ import { WorkoutStateService } from '../../services/workout-state.service';
           </label>
 
           <label class="flex flex-col gap-1">
-            <span class="text-xs opacity-75">Average heart rate</span>
+            <span class="part-note">Average heart rate</span>
             <input
               #hrInput
               type="number"
@@ -77,7 +83,7 @@ import { WorkoutStateService } from '../../services/workout-state.service';
           </label>
 
           <div class="col-span-2 flex flex-col gap-1">
-            <span class="text-xs opacity-75">Minutes</span>
+            <span class="part-note">Minutes</span>
             <div class="grid grid-cols-[64px_1fr_64px] gap-2">
               <button
                 type="button"
@@ -118,15 +124,16 @@ import { WorkoutStateService } from '../../services/workout-state.service';
           <span class="text-sm">I could still speak in full sentences</span>
         </label>
 
-        <p class="text-xs opacity-75 m-0">
+        <p class="part-note m-0">
           Moderate range is roughly {{ heartRateRange }}. Gentle walks are saved but not counted toward {{ activeCardioGoal() }} minutes.
         </p>
 
         <button type="button" class="btn btn-primary min-h-11" (click)="log()">
-          {{ entries().length ? 'Log more cardio' : 'Log cardio' }}
+          Log cardio
         </button>
-      </div>
-    </section>
+        </div>
+      </details>
+    </div>
   `,
 })
 export class CardioCardComponent {
@@ -150,6 +157,12 @@ export class CardioCardComponent {
 
   readonly entries = computed(() => cardioOf(this.day()));
 
+  /** A walk after the gym stays one line; cardio that is the day's workout, or was just added, is ready to fill in. */
+  readonly openByDefault = computed(
+    () => !this.entries().length && !(this.plan().kind === 'gym' && this.plan().minutes != null),
+  );
+
+  private readonly detailsRef = viewChild<ElementRef<HTMLDetailsElement>>('detailsRef');
   private prevKey = '';
 
   constructor() {
@@ -170,7 +183,13 @@ export class CardioCardComponent {
       this.minutesValue.set(String(startMinutes));
       this.hrValue.set('');
       this.talkPassed.set(false);
+      const el = this.detailsRef()?.nativeElement;
+      if (el) el.open = untracked(this.openByDefault);
     });
+  }
+
+  reveal(): void {
+    revealPart(this.detailsRef()?.nativeElement);
   }
 
   cardioTitle(type: string): string {
@@ -180,7 +199,7 @@ export class CardioCardComponent {
   entryFacts(e: CardioEntry): string {
     return [`${e.minutes} min`, e.hr ? `${e.hr} bpm` : '', e.talk ? 'talk test passed' : '']
       .filter(Boolean)
-      .join(' · ');
+      .join(', ');
   }
 
   selectOnFocus(event: Event): void {
@@ -240,6 +259,8 @@ export class CardioCardComponent {
     });
     this.hrValue.set('');
     this.talkPassed.set(false);
+    const el = this.detailsRef()?.nativeElement;
+    if (el) el.open = false;
     this.toast.show(`Logged ${mins} minutes.`);
   }
 }

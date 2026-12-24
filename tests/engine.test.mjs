@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_REMINDER, activeGymSplitFor, addDays, cleanSettings, daysSinceLastGym, effectiveModeFor, effectivePlanFor, exerciseHistory, isEmptyDay, lastCardio, lastPerformance, makeBackup, makeCalendar, mondayOf, moderateMinutes, nextMonday, parseBackup, planDone, programRows, programTotals, programWeek, quarterOfWeek, quarterRows, readyToIncrease, reminderDue, reminderFor, routineIdsForSplit, scheduledModeFor, setCountFor, setsDone, statusOf, weekCardioGoal, weekSummary, withSplitRoutine, dayExerciseIds, suggestNext, yearMonthRows, yearQuarter, yearRows, yearWeekNumber, programRows2026, weekDates, weekdayOf, hasSetRows, parseSavedTimer, progressPeriodFor } from '../src/app/domain/logic.ts';
+import { DEFAULT_REMINDER, activeGymSplitFor, addDays, cleanSettings, daysSinceLastGym, effectiveModeFor, effectivePlanFor, exerciseHistory, isEmptyDay, lastCardio, lastPerformance, makeBackup, makeCalendar, mondayOf, moderateMinutes, nextMonday, parseBackup, planDone, programRows, programTotals, programWeek, quarterOfWeek, quarterRows, readyToIncrease, reminderDue, reminderFor, routineIdsForSplit, scheduledModeFor, setCountFor, setsDone, statusOf, weekCardioGoal, weekSummary, withSplitRoutine, dayExerciseIds, suggestNext, yearMonthRows, yearQuarter, yearRows, yearWeekNumber, programRows2026, weekDates, weekdayOf, hasSetRows, doneSetsSummary, nextWorkoutPart, parseSavedTimer, progressPeriodFor } from '../src/app/domain/logic.ts';
 import { ALL_FAMILIES, BLOCKS_2027, CARDIO_RAMP_2027, CONSISTENCY_TARGET, DAY_MODES, EXTRA_FAMILIES, GYM_SPLITS, HOLIDAY_CARDIO_GOAL, HOLIDAY_WEEKS_2027, MISSED_DAY_NOTES, PLAN_2027_START, PROGRESSION_NOTES, SCHEDULE_2027, SPLIT_EXERCISES, WORKOUT_MODES, YEAR_WEEKS, blockOfDate, cardioGoalForWeek, consistencyGoal, is2027Plan, lookupMove, customMove, MAX_SETS, EXERCISES, MOVES, ROUTINES, STEP_IDS, TOTAL_SETS, alternatesOf, familyMembers, gifUrl, homeMoveFor, moveById, plannedSetsFor, sameFamily, scheduleForDate, target, videoUrl } from '../src/app/domain/plan.ts';
 import { hasAnimation, hasArt, momentOf, panelSpecs } from '../src/app/domain/art.ts';
 import {
@@ -962,4 +962,25 @@ test('a saved timer resumes only while it still has time left', () => {
   assert.equal(parseSavedTimer(JSON.stringify(timer), now + 40_000), null, 'already over');
   assert.equal(parseSavedTimer(JSON.stringify(timer), now - 3_600_000), null, 'clock moved back');
   for (const bad of [null, '', '{', '[]', '{"end":"soon","total":1}']) assert.equal(parseSavedTimer(bad, now), null);
+});
+
+test('finished sets are summed up in a few words', () => {
+  assert.equal(doneSetsSummary([set(150, 12), set(150, 11), set(150, 10)], LEG), '3 sets at 150 lb');
+  assert.equal(doneSetsSummary([set(150, 12), set(155, 10)], LEG), '2 sets, up to 155 lb');
+  assert.equal(doneSetsSummary([set(150, 12), set(155, 10, false), null], LEG), '1 set at 150 lb');
+  assert.equal(doneSetsSummary([set(null, 38), set(null, 38)], PLANK), '2 sets of 38 sec');
+  assert.equal(doneSetsSummary([set(null, null)], PLANK), '1 set');
+});
+
+test('the main button follows the workout order', () => {
+  const left = { started: false, hasWarmUp: true, exerciseLeft: true, cardioLeft: true, coolDownLeft: true, cardioFirst: false };
+  assert.equal(nextWorkoutPart(left), 'warm-up');
+  assert.equal(nextWorkoutPart({ ...left, hasWarmUp: false }), 'exercise');
+  const going = { ...left, started: true };
+  assert.equal(nextWorkoutPart(going), 'exercise');
+  assert.equal(nextWorkoutPart({ ...going, cardioFirst: true }), 'cardio');
+  assert.equal(nextWorkoutPart({ ...going, cardioFirst: true, cardioLeft: false }), 'exercise');
+  assert.equal(nextWorkoutPart({ ...going, exerciseLeft: false }), 'cardio');
+  assert.equal(nextWorkoutPart({ ...going, exerciseLeft: false, cardioLeft: false }), 'cool-down');
+  assert.equal(nextWorkoutPart({ ...going, exerciseLeft: false, cardioLeft: false, coolDownLeft: false }), null);
 });

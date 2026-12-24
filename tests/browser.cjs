@@ -29,6 +29,23 @@ const tick = (page, id, n) => exercise(page, id).locator('.tick').nth(n);
 const weight = (page, id, n) => exercise(page, id).locator('.set:not(.head)').nth(n).locator('input').first();
 const prevDay = page => page.getByRole('button', { name: 'Previous day' }).click();
 const nextDay = page => page.getByRole('button', { name: 'Next day' }).click();
+const unfold = async (page, selector) => {
+  const box = page.locator(selector);
+  if (!(await box.evaluate(e => e.open))) await box.locator('summary').click();
+};
+const CARDIO = '[data-testid="cardio-part"] details';
+const changeBtn = page => page.getByRole('button', { name: 'Change workout type' });
+const modeBtn = (page, mode) => page.locator(`[data-testid="mode-switcher"] [data-mode="${mode}"]`);
+const setMode = async (page, mode) => {
+  await changeBtn(page).click();
+  await modeBtn(page, mode).click();
+  await testId(page, 'mode-switcher').waitFor({ state: 'detached' });
+};
+const checkMode = async (page, mode) => {
+  await changeBtn(page).click();
+  assert.equal(await modeBtn(page, mode).getAttribute('aria-pressed'), 'true', `${mode} is the chosen type`);
+  await changeBtn(page).click();
+};
 const testId = (page, id) => page.locator(`[data-testid="${id}"]`);
 
 async function waitText(loc, expected) {
@@ -154,7 +171,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   // Auth gate hides nav until signed in; signing in reveals the workspace.
   await page.goto(URL);
   await page.locator('[data-testid="auth-gate"]').waitFor();
-  assert.equal(await page.locator('header nav').count(), 0, 'nav hidden before sign in');
+  assert.equal(await page.locator('nav').count(), 0, 'nav hidden before sign in');
   await signIn(page);
 
   // First run asks for a start date and offers next Monday.
@@ -163,7 +180,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await page.locator('input[type=date]').fill('2026-11-09');
   await page.getByRole('button', { name: 'Start the plan' }).click();
 
-  // Wednesday is a gym day in week 1 with all six exercises rendered as square tiles.
+  // Wednesday is a gym day in week 1 with all six exercises rendered as rows.
   await page.getByRole('heading', { name: 'Today, Nov 11' }).waitFor();
   assert.ok(await page.getByText('Week 1 of 12').isVisible());
   assert.equal(await page.locator('.exercise-tile').count(), 6);
@@ -172,8 +189,8 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
     ['chest-press', 'leg-press', 'lat-pulldown', 'leg-curl', 'seated-row', 'plank'],
   );
   assert.equal(await page.locator('.exercise-tile .tile-art svg').count(), 6);
-  await waitText(tile(page, 'leg-press').locator('[data-testid="tile-plan"]'), '2 × 10–12');
-  await waitText(tile(page, 'leg-press').locator('[data-testid="tile-progress"]'), '0/2');
+  await waitText(tile(page, 'leg-press').locator('[data-testid="tile-plan"]'), '2 × 10–12 reps');
+  assert.ok(await tile(page, 'leg-press').getByText('First time').isVisible(), 'no weight to show yet');
   await waitText(testId(page, 'set-count'), '0 of 12 sets');
   assert.ok(await page.getByRole('button', { name: 'Next day' }).isDisabled(), 'future days cannot be logged');
   await noOverflow(page, 'Today');
@@ -201,15 +218,13 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   );
 
   // Per-day mode switcher: switch between Upper body, Lower body, Cardio (with reload persistence), and back to Full body.
-  const modeBtn = m => page.locator(`[data-testid="mode-switcher"] [data-mode="${m}"]`);
-  assert.equal(await modeBtn('full-body').getAttribute('aria-pressed'), 'true');
-  await waitText(testId(page, 'plan-caption'), 'Planned today');
+  await checkMode(page, 'full-body');
+  assert.equal(await testId(page, 'plan-caption').count(), 0);
 
-  await modeBtn('upper-body').click();
+  await setMode(page, 'upper-body');
   await waitText(testId(page, 'plan-title'), 'Upper-body workout');
-  assert.equal(await modeBtn('upper-body').getAttribute('aria-pressed'), 'true');
-  await waitText(testId(page, 'plan-caption'), 'Switched · planned: Full body');
-  await waitText(testId(page, 'gym-title'), 'Upper-body workout');
+  await checkMode(page, 'upper-body');
+  await waitText(testId(page, 'plan-caption'), 'Switched from full body');
   assert.deepEqual(
     await page.locator('.exercise-tile').evaluateAll(els => els.map(e => e.getAttribute('data-exercise'))),
     ['chest-press', 'lat-pulldown', 'seated-row', 'shoulder-press', 'plank'],
@@ -225,18 +240,18 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await page.locator('#toast', { hasText: 'planned gym exercises' }).waitFor();
   await noOverflow(page, 'Today in upper-body mode');
 
-  await modeBtn('lower-body').click();
+  await setMode(page, 'lower-body');
   await waitText(testId(page, 'plan-title'), 'Lower-body workout');
-  assert.equal(await modeBtn('lower-body').getAttribute('aria-pressed'), 'true');
+  await checkMode(page, 'lower-body');
   assert.deepEqual(
     await page.locator('.exercise-tile').evaluateAll(els => els.map(e => e.getAttribute('data-exercise'))),
     ['leg-press', 'leg-curl', 'back-extension', 'leg-press-calf', 'plank'],
   );
   await waitText(testId(page, 'set-count'), '0 of 10 sets');
 
-  await modeBtn('cardio').click();
+  await setMode(page, 'cardio');
   await waitText(testId(page, 'plan-title'), 'Brisk walk or cycling');
-  assert.equal(await modeBtn('cardio').getAttribute('aria-pressed'), 'true');
+  await checkMode(page, 'cardio');
   await page.waitForFunction(() => document.querySelectorAll('.exercise-tile').length === 0);
   assert.ok(await page.getByRole('button', { name: 'Log cardio', exact: true }).isVisible());
   assert.equal(await page.locator('[data-routine="cardio-pre"]').count(), 1);
@@ -244,12 +259,12 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await page.reload();
   await page.getByRole('heading', { name: 'Today, Nov 11' }).waitFor();
   await waitText(testId(page, 'plan-title'), 'Brisk walk or cycling');
-  assert.equal(await modeBtn('cardio').getAttribute('aria-pressed'), 'true', 'chosen mode persists across reload');
+  await checkMode(page, 'cardio');
   assert.equal(await page.locator('.exercise-tile').count(), 0);
 
-  await modeBtn('full-body').click();
-  await waitText(testId(page, 'plan-caption'), 'Planned today');
-  assert.equal(await modeBtn('full-body').getAttribute('aria-pressed'), 'true');
+  await setMode(page, 'full-body');
+  assert.equal(await testId(page, 'plan-caption').count(), 0);
+  await checkMode(page, 'full-body');
   await page.waitForFunction(() => document.querySelectorAll('.exercise-tile').length === 6);
 
   // Opening a tile opens the modal with prev/next navigation, drawings, muscle diagrams, and animation controls.
@@ -342,8 +357,8 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   assert.ok(await exercise(page, 'leg-press').evaluate(e => e.classList.contains('complete')));
   await closeExercise(page);
   assert.ok(await tile(page, 'leg-press').evaluate(e => e.classList.contains('complete')));
-  await waitText(tile(page, 'leg-press').locator('[data-testid="tile-progress"]'), '✓ 2/2');
-  await waitText(tile(page, 'leg-press').locator('[data-testid="tile-badge"]'), '60 lb');
+  await waitText(tile(page, 'leg-press').locator('[data-testid="tile-progress"]'), '2 sets at 60 lb');
+  assert.ok(await testId(page, 'rate-effort-hint').isVisible());
 
   // Plank can swap within Core stability (including rep-based moves like Dead bug) and swap back.
   await openExercise(page, 'plank');
@@ -367,7 +382,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await waitText(testId(page, 'set-count'), '3 of 12 sets');
   await closeExercise(page);
   assert.ok(await tile(page, 'plank').evaluate(e => e.classList.contains('in-progress')));
-  await waitText(tile(page, 'plank').locator('[data-testid="tile-progress"]'), '1/2');
+  await waitText(tile(page, 'plank').locator('[data-testid="tile-progress"]'), '1 of 2 sets done');
 
   // Machine taken: swap to an alternate, which starts with an empty weight.
   await openExercise(page, 'seated-row');
@@ -437,7 +452,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await page.locator('#toast', { hasText: 'Untick the last set' }).waitFor();
   assert.equal(await setRows('chest-press').count(), 3, 'a ticked set is not removed');
   await closeExercise(page);
-  await waitText(tile(page, 'chest-press').locator('[data-testid="tile-progress"]'), '✓ 3/3');
+  await waitText(tile(page, 'chest-press').locator('[data-testid="tile-progress"]'), '3 sets at 40 lb, felt good');
 
   // An added set that isn't wanted can be taken away again.
   await openExercise(page, 'seated-row');
@@ -452,6 +467,8 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   // Warm-up, Apple Watch reminder and a timed stretch.
   const pre = page.locator('[data-routine="gym-pre"]');
   const post = page.locator('[data-routine="gym-post"]');
+  await unfold(page, '[data-routine="gym-pre"]');
+  await unfold(page, '[data-routine="gym-post"]');
   assert.ok(await pre.getByText('Choose Traditional Strength Training').isVisible());
   await pre.getByRole('checkbox', { name: 'Start Apple Watch workout' }).check();
   await waitText(testId(page, 'gym-pre-count'), '1 of 6');
@@ -495,7 +512,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await page.locator('#toast', { hasText: /heart rate/ }).waitFor();
   await page.getByRole('spinbutton', { name: 'Average heart rate' }).fill('112');
   await page.getByRole('button', { name: 'Log cardio', exact: true }).click();
-  await page.getByText('25 min · 112 bpm').waitFor();
+  await page.getByText('25 min, 112 bpm').waitFor();
   await waitText(testId(page, 'week-cardio'), '25 of 150 min');
 
   // Remove and undo.
@@ -574,7 +591,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await page.locator('#toast', { hasText: 'Untick this exercise' }).waitFor();
   assert.equal(await exercise(page, 'leg-press').getByRole('button', { name: 'Every workout' }).isVisible(), false);
   await closeExercise(page);
-  await page.getByRole('button', { name: 'Back to today →' }).click();
+  await page.getByRole('button', { name: 'Back to today' }).click();
   await page.getByRole('heading', { name: 'Today, Nov 11' }).waitFor();
 
   // Remove from every workout, then add it back for today only.
@@ -584,7 +601,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await page.locator('[data-testid="exercise-modal"]').waitFor({ state: 'hidden' });
   await page.waitForFunction(() => document.querySelectorAll('.exercise-tile').length === 4);
   await waitText(testId(page, 'set-count'), '0 of 8 sets');
-  const addPanel = async () => page.getByRole('button', { name: '+ Add exercise' }).click();
+  const addPanel = async () => page.getByRole('button', { name: 'Add exercise' }).click();
   await addPanel();
   await page.getByRole('combobox', { name: 'Add to' }).selectOption('today');
   await page.getByRole('combobox', { name: 'Exercise to add' }).selectOption('lat-pulldown');
@@ -618,7 +635,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await page.getByRole('textbox', { name: 'New exercise name' }).fill('Temp move');
   await page.getByRole('button', { name: 'Create and add' }).click();
   await page.waitForFunction(() => document.querySelectorAll('.exercise-tile').length === 7);
-  await nav(page, 'Data');
+  await nav(page, 'Settings');
   await page.getByRole('button', { name: 'Delete Temp move' }).click();
   await nav(page, 'Today');
   await page.getByRole('heading', { name: 'Today, Nov 11' }).waitFor();
@@ -709,7 +726,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   assert.ok(await page.getByText('Standing quad stretch: 30 sec each leg').first().isVisible());
 
   // Theme switcher, reminders, backup, erase, restore.
-  await nav(page, 'Data');
+  await nav(page, 'Settings');
   await noOverflow(page, 'Data');
   await page.getByRole('combobox', { name: 'Theme' }).selectOption('corporate');
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'corporate');
@@ -729,7 +746,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
     };
   }));
 
-  await page.locator('[data-testid="nav-logout-btn"]').click();
+  await page.locator('kit-cloud-sync-card button', { hasText: /^\s*Sign out\s*$/ }).click();
   await page.locator('[data-testid="auth-gate"]').waitFor();
   assert.equal(await countLocalDays(), 0, 'local workout days wiped on logout');
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), null, 'theme reset on logout');
@@ -738,7 +755,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await signIn(page, 'alex', 'test-pass');
   await page.getByRole('heading', { name: 'Today, Nov 11' }).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'corporate', 'theme restored from cloud');
-  await nav(page, 'Data');
+  await nav(page, 'Settings');
   await page.getByRole('combobox', { name: 'Theme' }).selectOption('system');
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), null);
   await page.clock.runFor(1200);
@@ -771,7 +788,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await page.locator('dialog').getByRole('button', { name: 'Erase' }).click();
   await page.getByRole('heading', { name: 'Start your 12 weeks' }).waitFor();
 
-  await nav(page, 'Data');
+  await nav(page, 'Settings');
   await page.locator('input[type=file]').setInputFiles({ name: 'other.json', mimeType: 'application/json', buffer: Buffer.from('{"app":"nope"}') });
   await page.locator('#toast', { hasText: 'not a Workout Tracker backup' }).waitFor();
 
@@ -783,7 +800,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   assert.equal(await page.getByRole('textbox', { name: 'Note for this day' }).inputValue(), '<img src=x onerror="window.__xss=1">');
   assert.equal(await page.evaluate(() => window.__xss), undefined);
 
-  await nav(page, 'Data');
+  await nav(page, 'Settings');
   await page.getByRole('combobox', { name: 'Smallest weight jump' }).locator('option[value="10"]').waitFor({ state: 'attached' });
   assert.equal(await page.getByRole('combobox', { name: 'Smallest weight jump' }).inputValue(), '10', 'settings come back with a backup');
   assert.equal(await page.getByRole('checkbox', { name: 'Daily workout reminder' }).isChecked(), true);
@@ -907,9 +924,9 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await v1Page.locator('.exercise-tile', { hasText: 'Dumbbell bench press' }).click();
   await v1Page.locator('.exercise', { hasText: 'Dumbbell bench press' }).getByText('Instead of Chest press machine').waitFor({ state: 'visible' });
   await closeExercise(v1Page);
-  await v1Page.getByText('35 min · 118 bpm · talk test passed').waitFor({ state: 'visible' });
+  await v1Page.getByText('35 min, 118 bpm, talk test passed').waitFor({ state: 'visible' });
 
-  await v1Page.locator('nav button', { hasText: 'Data' }).click();
+  await v1Page.locator('nav button', { hasText: 'Settings' }).click();
   await v1Page.getByLabel('Smallest weight jump').waitFor({ state: 'visible' });
   await v1Page.getByLabel('Smallest weight jump').locator('option[value="10"]').waitFor({ state: 'attached' });
   assert.equal(await v1Page.getByLabel('Smallest weight jump').inputValue(), '10');
@@ -931,17 +948,19 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await y2027Page.getByRole('button', { name: 'Start the plan' }).click();
   await y2027Page.getByRole('heading', { name: 'Today, Jan 4' }).waitFor();
   await y2027Page.getByText('2027 · Q1 · Week 2 · Build & balance').waitFor();
-  await waitText(testId(y2027Page, 'plan-title'), 'Upper-body workout + 10 min brisk walk');
+  await waitText(testId(y2027Page, 'plan-title'), 'Upper body and a walk');
   await waitText(testId(y2027Page, 'week-cardio'), '0 of 100 min');
   await y2027Page.locator('[data-routine="upper-pre"]').waitFor();
   await y2027Page.locator('[data-routine="upper-post"]').waitFor();
-  await testId(y2027Page, 'mode-switcher').locator('[data-mode="lower-body"]').click();
+  await setMode(y2027Page, 'lower-body');
   await y2027Page.locator('[data-routine="lower-pre"]').waitFor();
   await y2027Page.locator('[data-routine="lower-post"]').waitFor();
-  await testId(y2027Page, 'mode-switcher').locator('[data-mode="upper-body"]').click();
+  await setMode(y2027Page, 'upper-body');
   await y2027Page.locator('[data-routine="upper-pre"]').waitFor();
-  await waitText(tile(y2027Page, 'chest-press').locator('[data-testid="tile-plan"]'), '3 × 10–12');
-  await waitText(tile(y2027Page, 'shoulder-press').locator('[data-testid="tile-plan"]'), '2 × 10–12');
+  await waitText(tile(y2027Page, 'chest-press').locator('[data-testid="tile-plan"]'), '3 × 10–12 reps');
+  await waitText(tile(y2027Page, 'shoulder-press').locator('[data-testid="tile-plan"]'), '2 × 10–12 reps');
+  assert.equal(await y2027Page.getByRole('spinbutton', { name: 'Minutes' }).count(), 0, 'the walk after the gym stays folded');
+  await unfold(y2027Page, CARDIO);
   assert.equal(await y2027Page.getByRole('spinbutton', { name: 'Minutes' }).inputValue(), '10', 'post-gym walk prefills 10 min in January');
   await noOverflow(y2027Page, 'Today 2027 Jan 4');
   await y2027Page.locator('nav button', { hasText: 'Progress' }).click();
@@ -987,11 +1006,11 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await nav(fix, 'Plan');
   await fix.locator('wt-plan-page').waitFor();
   await cardsApart('wt-plan-page', 'Plan');
-  await nav(fix, 'Data');
+  await nav(fix, 'Settings');
   await fix.locator('wt-data-page').waitFor();
   await cardsApart('wt-data-page', 'Data');
   await nav(fix, 'Today');
-  await testId(fix, 'mode-switcher').locator('[data-mode="lower-body"]').click();
+  await setMode(fix, 'lower-body');
   await tile(fix, 'leg-press').waitFor();
   await cardsApart('wt-today-page', 'Today');
 
@@ -999,10 +1018,11 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   const sheet = testId(fix, 'exercise-modal');
   const focusInSheet = () => fix.evaluate(() => Boolean(document.activeElement.closest('[data-testid="exercise-modal"]')));
   const focusedTile = () => fix.evaluate(() => document.activeElement.getAttribute('data-exercise'));
+  await fix.evaluate(() => window.scrollTo(0, 60));
   await openExercise(fix, 'leg-press');
   await fix.waitForFunction(() => document.activeElement.closest('[data-testid="exercise-modal"]'));
   const scrolled = await fix.evaluate(() => window.scrollY);
-  assert.ok(scrolled > 0, 'the tile is below the first screen');
+  assert.ok(scrolled > 0, 'the page is scrolled');
   await weight(fix, 'leg-press', 0).fill('165');
   await fix.goBack();
   await sheet.waitFor({ state: 'hidden' });
@@ -1022,7 +1042,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await fix.keyboard.press('Escape');
   await sheet.waitFor({ state: 'hidden' });
   await fix.reload();
-  await waitText(tile(fix, 'leg-press').locator('[data-testid="tile-progress"]'), '0/3');
+  await waitText(tile(fix, 'leg-press').locator('[data-testid="tile-plan"]'), '3 × 10–12 reps');
   await openExercise(fix, 'leg-press');
   assert.equal(await weight(fix, 'leg-press', 0).inputValue(), '175');
 
@@ -1064,6 +1084,101 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await fix.goBack();
   await fix.locator('wt-plan-page').waitFor();
   await fixCtx.close();
+
+  // Today on one screen: every exercise shows above the tabs, and one button walks through the workout.
+  const flowCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+  await setupMockCloudSync(flowCtx);
+  const flow = await flowCtx.newPage();
+  flow.setDefaultTimeout(5000);
+  flow.on('pageerror', e => errors.push(e.message));
+  await flow.clock.install({ time: new Date('2026-12-24T18:00:00') });
+  await flow.goto(URL);
+  await signIn(flow, 'alexflow', 'test-pass');
+  await flow.locator('input[type=date]').fill('2026-11-09');
+  await flow.getByRole('button', { name: 'Start the plan' }).click();
+  await flow.getByRole('heading', { name: 'Lower body and a walk' }).waitFor();
+  const boxOf = loc => loc.evaluate(e => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
+  const tabsTop = (await boxOf(flow.locator('.tab-bar'))).top;
+  assert.equal(await flow.locator('.exercise-tile').count(), 5);
+  assert.ok((await boxOf(flow.locator('.exercise-tile').last())).bottom <= tabsTop, 'all exercises fit above the tabs');
+  assert.equal(await flow.locator('.app-header').isVisible(), false);
+  assert.deepEqual((await flow.locator('.tab-btn').allTextContents()).map(t => t.trim()), ['Today', 'Progress', 'Plan', 'Settings']);
+  assert.equal((await flow.locator('.tab-btn[aria-current="page"]').textContent()).trim(), 'Today');
+  const small = await flow.locator('main button:visible, nav button, main summary').evaluateAll(els =>
+    els.filter(e => e.getBoundingClientRect().height < 43.5).map(e => e.textContent.trim()));
+  assert.deepEqual(small, [], 'every button is at least 44px tall');
+
+  const next = testId(flow, 'next-step');
+  await waitText(next, 'Start workout');
+  await next.click();
+  assert.equal(await flow.locator('[data-routine="lower-pre"]').evaluate(e => e.open), true);
+  await waitText(next, 'Continue: Leg press, set 1');
+  await next.click();
+  await exercise(flow, 'leg-press').waitFor();
+  await weight(flow, 'leg-press', 0).fill('150');
+  for (const n of [0, 1, 2]) await tick(flow, 'leg-press', n).click();
+
+  // The timer is at the bottom edge while the sheet covers the tabs, and on top of the tabs otherwise.
+  const rest = flow.locator('#rest');
+  await rest.waitFor();
+  assert.equal(Math.round((await boxOf(rest)).bottom), 844);
+  await closeExercise(flow);
+  assert.equal(Math.round((await boxOf(rest)).bottom), Math.round(tabsTop));
+  await flow.getByRole('button', { name: 'Skip' }).click();
+  await waitText(next, 'Continue: Seated leg curl, set 1');
+  assert.equal(await flow.locator('.exercise-tile.is-next').getAttribute('data-exercise'), 'leg-curl');
+  await waitText(testId(flow, 'set-count'), '3 of 13 sets');
+  assert.equal(await testId(flow, 'plan-done-badge').count(), 0, 'one exercise is not the whole workout');
+  await waitText(testId(flow, 'week-gym'), '1 of 3 visits');
+
+  // With the exercises finished it moves on to the walk, then the cool-down, then goes away.
+  for (const id of ['leg-curl', 'back-extension', 'leg-press-calf', 'plank']) {
+    await openExercise(flow, id);
+    const boxes = exercise(flow, id).locator('.set:not(.head)');
+    for (let n = 0; n < (await boxes.count()); n++) {
+      const first = boxes.nth(n).locator('input').first();
+      if (!(await first.inputValue())) await first.fill('50');
+      await tick(flow, id, n).click();
+    }
+    await closeExercise(flow);
+  }
+  await waitText(next, 'Continue: Walk');
+  await next.click();
+  await flow.getByRole('button', { name: 'Log cardio', exact: true }).click();
+  await flow.getByText('10 min', { exact: true }).waitFor();
+  await waitText(next, 'Continue: Cool-down');
+  await next.click();
+  for (const box of await flow.locator('[data-routine="lower-post"]').getByRole('checkbox').all()) await box.check();
+  await next.waitFor({ state: 'detached' });
+  await waitText(testId(flow, 'plan-done-badge'), 'Done');
+
+  // An earlier day goes straight to logging, and the Today tab comes back to today.
+  await prevDay(flow);
+  await prevDay(flow);
+  await flow.getByRole('heading', { name: 'Tuesday, December 22' }).waitFor();
+  await waitText(next, 'Log: Cardio');
+  await flow.getByRole('button', { name: 'Log cardio', exact: true }).click();
+  await next.waitFor({ state: 'detached' });
+  await waitText(testId(flow, 'plan-done-badge'), 'Done');
+  await nav(flow, 'Today');
+  await flow.getByRole('heading', { name: 'Today, Dec 24' }).waitFor();
+
+  // Changes that cannot be uploaded are pointed out on the page now that the top bar is gone.
+  await flowCtx.setOffline(true);
+  await flow.getByRole('textbox', { name: 'Note for this day' }).fill('No signal');
+  await flow.clock.runFor(1500);
+  await testId(flow, 'sync-notice').getByText('Offline').waitFor();
+  await flowCtx.setOffline(false);
+
+  // Signing out from Settings leads back to Today after the next sign-in.
+  await nav(flow, 'Settings');
+  await flow.getByRole('heading', { name: 'Settings', level: 1 }).waitFor();
+  await flow.waitForFunction(() => !document.querySelector('[data-testid="sync-notice"]'));
+  await flow.locator('kit-cloud-sync-card button', { hasText: /^\s*Sign out\s*$/ }).click();
+  await signIn(flow, 'alexflow', 'test-pass');
+  await flow.getByRole('heading', { name: 'Today, Dec 24' }).waitFor();
+  assert.equal((await flow.locator('.tab-btn[aria-current="page"]').textContent()).trim(), 'Today');
+  await flowCtx.close();
 
   assert.deepEqual(errors, [], 'page errors');
   assert.deepEqual(external, [], 'requests to other sites');

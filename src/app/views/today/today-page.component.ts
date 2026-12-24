@@ -23,6 +23,7 @@ import {
   effectivePlanFor,
   isGymMode,
   lastPerformance,
+  nextWorkoutPart,
   nextMonday,
   planDone,
   programWeek,
@@ -32,6 +33,7 @@ import {
   weekCardioGoal,
   weekDates,
   withSplitRoutine,
+  type WorkoutPart,
   yearWeekNumber,
 } from '../../domain/logic';
 import type { CustomKind, DayMode, GymSplit, MoveDef, WorkoutDay } from '../../domain/models';
@@ -104,372 +106,325 @@ import { RoutineCardComponent } from './routine-card.component';
         </div>
       </section>
     } @else {
-      <div class="flex items-center gap-2">
-        <button
-          type="button"
-          class="btn btn-outline btn-square min-h-11 min-w-11 text-xl leading-none"
-          aria-label="Previous day"
-          (click)="shiftDate(-1)"
-        >‹</button>
-
-        <div class="flex-1 min-w-0 text-center">
-          <h1 class="text-xl font-bold tracking-tight m-0">
+      <div class="day-head">
+        <div class="flex-1 min-w-0">
+          <h1 class="day-title">
             {{ isToday() ? 'Today, ' + formatShort(activeDate()) : formatLong(activeDate()) }}
           </h1>
-          <p class="text-xs opacity-75 m-0">{{ weekLine() }}</p>
+          <p class="part-note m-0">{{ weekLine() }}</p>
           @if (!isToday()) {
-            <button
-              type="button"
-              class="btn btn-xs btn-outline rounded-full mt-1.5"
-              (click)="state.openDate(state.today())"
-            >Back to today →</button>
+            <button type="button" class="text-btn day-back" (click)="state.openDate(state.today())">Back to today</button>
           }
         </div>
-
+        <button type="button" class="day-arrow" aria-label="Previous day" (click)="shiftDate(-1)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+        </button>
         <button
           type="button"
-          class="btn btn-outline btn-square min-h-11 min-w-11 text-xl leading-none"
+          class="day-arrow"
           aria-label="Next day"
           [disabled]="activeDate() >= state.today()"
           (click)="shiftDate(1)"
-        >›</button>
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+        </button>
       </div>
 
-      <div class="flex flex-col gap-3">
-        <div class="strip">
-          @for (d of weekDays(); track $index) {
-            <div class="flex flex-col items-center gap-1">
-              <span class="text-xs opacity-70">{{ letterOf(d) }}</span>
-              <wt-day-cell [iso]="d" [selected]="d === activeDate()" [showDay]="true" class="w-full" />
-            </div>
-          }
+      <div class="strip">
+        @for (d of weekDays(); track $index) {
+          <div class="flex flex-col items-center gap-1">
+            <span class="part-note">{{ letterOf(d) }}</span>
+            <wt-day-cell [iso]="d" [selected]="d === activeDate()" [showDay]="true" class="w-full" />
+          </div>
+        }
+      </div>
+
+      <div class="week-stats">
+        <div>
+          <div class="week-stat">
+            <span>Cardio</span>
+            <span data-testid="week-cardio"><b>{{ weekSum().cardio }}</b> of {{ weekGoal() }} min</span>
+          </div>
+          <progress
+            class="progress week-bar week-bar-cardio"
+            [value]="weekSum().cardio"
+            [max]="weekGoal()"
+            aria-label="Cardio minutes this week"
+          ></progress>
         </div>
-
-        <div class="grid grid-cols-2 max-[480px]:grid-cols-1 gap-2.5">
-          <div class="card bg-base-100 border border-base-300 shadow-xs">
-            <div class="card-body p-3 gap-1">
-              <span class="text-xs opacity-75">Cardio this week</span>
-              <b class="text-lg tabular-nums" data-testid="week-cardio">
-                {{ weekSum().cardio }} of {{ weekGoal() }} min
-              </b>
-              <progress
-                class="progress progress-primary w-full"
-                [value]="weekSum().cardio"
-                [max]="weekGoal()"
-                aria-label="Cardio minutes this week"
-              ></progress>
-            </div>
+        <div>
+          <div class="week-stat">
+            <span>Gym</span>
+            <span data-testid="week-gym"><b>{{ weekSum().gym }}</b> of {{ gymPerWeek }} visits</span>
           </div>
-
-          <div class="card bg-base-100 border border-base-300 shadow-xs">
-            <div class="card-body p-3 gap-1">
-              <span class="text-xs opacity-75">Gym this week</span>
-              <b class="text-lg tabular-nums" data-testid="week-gym">
-                {{ weekSum().gym }} of {{ gymPerWeek }} visits
-              </b>
-              <progress
-                class="progress progress-primary w-full"
-                [value]="weekSum().gym"
-                [max]="gymPerWeek"
-                aria-label="Gym visits this week"
-              ></progress>
-            </div>
-          </div>
+          <progress
+            class="progress week-bar week-bar-gym"
+            [value]="weekSum().gym"
+            [max]="gymPerWeek"
+            aria-label="Gym visits this week"
+          ></progress>
         </div>
       </div>
 
-      <section class="card bg-base-100 border border-base-300 shadow-xs" data-testid="day-mode-card">
-        <div class="card-body p-3.5 gap-2.5">
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <span class="text-xs opacity-70 block" data-testid="plan-caption">{{ planCaption() }}</span>
-              <h2 class="text-base font-bold leading-snug m-0" data-testid="plan-title">{{ plan().title }}</h2>
-            </div>
-            <div class="text-right shrink-0 pt-0.5">
-              @if (isPlanDone()) {
-                <span class="badge badge-success badge-soft font-semibold" data-testid="plan-done-badge">Done</span>
-              } @else {
-                <span class="text-xs opacity-75">{{ plan().time }}</span>
+      <section class="workout-card" data-testid="day-mode-card">
+        <div class="workout-head">
+          <div class="flex items-center gap-2">
+            <div class="flex-1 min-w-0">
+              <h2 class="workout-title" data-testid="plan-title">{{ dayTitle() }}</h2>
+              <p class="part-note m-0">{{ daySubtitle() }}</p>
+              @if (switchedFrom(); as from) {
+                <p class="part-note m-0" data-testid="plan-caption">Switched from {{ from }}</p>
               }
             </div>
-          </div>
-
-          <div
-            class="mode-switcher"
-            role="group"
-            aria-label="Workout type for this day"
-            data-testid="mode-switcher"
-          >
-            @for (m of workoutModes; track m.id) {
-              <button
-                type="button"
-                class="mode-pill"
-                [class.mode-cardio]="m.kind === 'cardio'"
-                [class.mode-gym]="m.kind === 'gym'"
-                [class.is-scheduled]="m.id === scheduledMode()"
-                [attr.data-mode]="m.id"
-                [attr.aria-pressed]="'' + (activeMode() === m.id)"
-                [attr.aria-label]="m.label + (m.id === scheduledMode() ? ' (scheduled)' : '')"
-                (click)="selectMode(m.id)"
-              >
-                <span class="mode-pill-label">{{ m.label }}</span>
-                @if (m.id === scheduledMode() && activeMode() !== m.id) {
-                  <span class="mode-dot" aria-hidden="true"></span>
-                }
-              </button>
+            @if (isPlanDone()) {
+              <span class="badge badge-success font-semibold" data-testid="plan-done-badge">Done</span>
             }
+            <button
+              type="button"
+              class="text-btn"
+              aria-controls="mode-switcher"
+              aria-label="Change workout type"
+              [attr.aria-expanded]="'' + modeOpen()"
+              (click)="modeOpen.set(!modeOpen())"
+            >Change</button>
           </div>
-        </div>
-      </section>
 
-      @if (day().rest) {
-        <section class="card bg-base-100 border border-base-300 shadow-xs">
-          <div class="card-body p-4">
-            <p class="text-sm m-0">Rest day saved. Recovery is part of the plan.</p>
-          </div>
-        </section>
-      }
+          @if (modeOpen()) {
+            <div
+              id="mode-switcher"
+              class="mode-switcher"
+              role="group"
+              aria-label="Workout type for this day"
+              data-testid="mode-switcher"
+            >
+              @for (m of workoutModes; track m.id) {
+                <button
+                  type="button"
+                  class="mode-pill"
+                  [class.mode-cardio]="m.kind === 'cardio'"
+                  [class.mode-gym]="m.kind === 'gym'"
+                  [attr.data-mode]="m.id"
+                  [attr.aria-pressed]="'' + (activeMode() === m.id && !day().rest)"
+                  [attr.aria-label]="m.label + (m.id === scheduledMode() ? ' (scheduled)' : '')"
+                  (click)="selectMode(m.id)"
+                >
+                  <span class="mode-pill-label">{{ m.shortLabel }}</span>
+                  @if (m.id === scheduledMode() && activeMode() !== m.id) {
+                    <span class="mode-dot" aria-hidden="true"></span>
+                  }
+                </button>
+              }
+            </div>
+          }
 
-      @if (preRoutineKey(); as pk) {
-        <wt-routine-card [day]="day()" [routineKey]="pk" />
-      }
-
-      @if (plan().kind === 'cardio') {
-        @if (showCardio()) {
-          <wt-cardio-card [day]="day()" [plan]="plan()" />
-        }
-        @if (showGym()) {
-          <ng-container [ngTemplateOutlet]="gymSection" />
-        }
-      } @else {
-        @if (showGym()) {
-          <ng-container [ngTemplateOutlet]="gymSection" />
-        }
-        @if (showCardio()) {
-          <wt-cardio-card [day]="day()" [plan]="plan()" />
-        }
-      }
-
-      <ng-template #gymSection>
-        <section class="card bg-base-100 border border-base-300 shadow-xs">
-          <div class="card-body p-4 gap-3">
-            <div class="flex flex-col gap-1.5">
-              <div class="flex items-baseline justify-between gap-2">
-                <div class="min-w-0">
-                  <h2 class="text-base font-bold m-0" data-testid="gym-title">{{ gymSectionTitle() }}</h2>
-                  <p class="text-xs opacity-70 m-0">{{ gymSectionSubtitle() }}</p>
-                </div>
-                <span class="text-sm opacity-75 tabular-nums shrink-0" data-testid="set-count">
-                  {{ gymDoneSets() }} of {{ gymTotalSets() }} sets
-                </span>
-              </div>
+          @if (showGym()) {
+            <!-- Before the first set this is only read out, to keep the card short. -->
+            <div [class]="gymDoneSets() > 0 ? 'set-progress' : 'sr-only'">
               <progress
-                class="progress progress-success w-full"
+                class="progress progress-success"
                 aria-label="Gym workout sets completed"
                 [value]="gymDoneSets()"
                 [max]="gymTotalSets() || 1"
               ></progress>
+              <span class="part-note" data-testid="set-count">{{ gymDoneSets() }} of {{ gymTotalSets() }} sets</span>
             </div>
-
-            @if (returnTip(); as tip) {
-              <p
-                class="text-xs bg-info/15 border border-info/30 rounded-lg px-2.5 py-2 m-0"
-                data-testid="return-tip"
-              >{{ tip }}</p>
-            }
-
-            @if (canSwapToHome() || canRestoreGym()) {
-              <div class="flex items-center justify-between gap-2 flex-wrap">
-                <span class="text-xs opacity-75">
-                  {{ allHomeMode() ? 'Home workout (manual)' : 'At home? (manual swaps)' }}
-                </span>
-                <div class="flex items-center gap-1.5 flex-wrap">
-                  @if (canSwapToHome()) {
-                    <button
-                      type="button"
-                      class="btn btn-outline btn-xs rounded-full min-h-8"
-                      data-testid="home-workout-btn"
-                      (click)="swapAllToHome()"
-                    >Switch to home</button>
-                  }
-                  @if (canRestoreGym()) {
-                    <button
-                      type="button"
-                      class="btn btn-outline btn-xs rounded-full min-h-8"
-                      data-testid="gym-workout-btn"
-                      (click)="restoreGymSwaps()"
-                    >Back to gym</button>
-                  }
-                </div>
-              </div>
-            }
-
-            @if (slots().length === 0) {
-              <p class="text-sm opacity-75 m-0">No exercises for this day. Add one below.</p>
-            } @else {
-              <div class="exercise-grid">
-                @for (slot of slots(); track slot.id) {
-                  <wt-exercise-tile
-                    [day]="day()"
-                    [slot]="slot"
-                    (open)="openExercise(slot.id)"
-                  />
-                }
-              </div>
-            }
-
-            <div class="flex flex-col gap-2">
-              <div>
-                <button
-                  type="button"
-                  class="btn btn-outline btn-sm min-h-10"
-                  (click)="addPanelOpen.set(!addPanelOpen())"
-                >+ Add exercise</button>
-              </div>
-              @if (addPanelOpen()) {
-                <div class="border-t border-base-300 pt-3 flex flex-col gap-2.5 add-panel">
-                  <label class="flex flex-col gap-1">
-                    <span class="text-xs opacity-75">Add to</span>
-                    <select
-                      class="select select-bordered select-sm min-h-11 w-full"
-                      aria-label="Add to"
-                      [value]="addScope()"
-                      (change)="addScope.set($any($event.target).value)"
-                    >
-                      <option value="always">Every workout</option>
-                      <option value="today">Today only</option>
-                    </select>
-                  </label>
-
-                  @if (availableCount() > 0) {
-                    <label class="flex flex-col gap-1">
-                      <span class="text-xs opacity-75">Exercise</span>
-                      <select
-                        class="select select-bordered select-sm min-h-11 w-full"
-                        aria-label="Exercise to add"
-                        [value]="selectedAddId()"
-                        (change)="selectedAddId.set($any($event.target).value)"
-                      >
-                        @if (availPlan().length) {
-                          <optgroup label="From the plan">
-                            @for (m of availPlan(); track m.id) {
-                              <option [value]="m.id">{{ m.name }}</option>
-                            }
-                          </optgroup>
-                        }
-                        @if (availOptional().length) {
-                          <optgroup label="Optional families">
-                            @for (m of availOptional(); track m.id) {
-                              <option [value]="m.id">{{ m.name }}</option>
-                            }
-                          </optgroup>
-                        }
-                        @if (availAlternates().length) {
-                          <optgroup label="Alternates">
-                            @for (m of availAlternates(); track m.id) {
-                              <option [value]="m.id">{{ m.name }}{{ m.home ? ' (manual · home)' : '' }}</option>
-                            }
-                          </optgroup>
-                        }
-                        @if (availCustom().length) {
-                          <optgroup label="Your exercises">
-                            @for (m of availCustom(); track m.id) {
-                              <option [value]="m.id">{{ m.name }}</option>
-                            }
-                          </optgroup>
-                        }
-                      </select>
-                    </label>
-                    <button type="button" class="btn btn-primary min-h-11" (click)="addSelectedMove()">Add</button>
-                  }
-
-                  <h3 class="text-sm font-bold mt-1.5 m-0">Not listed? Create your own</h3>
-                  <label class="flex flex-col gap-1">
-                    <span class="text-xs opacity-75">Name</span>
-                    <input
-                      #newNameInput
-                      type="text"
-                      maxlength="60"
-                      placeholder="For example, cable crunch"
-                      aria-label="New exercise name"
-                      class="input input-bordered input-sm min-h-11 w-full"
-                      [value]="newMoveName()"
-                      (input)="newMoveName.set($any($event.target).value)"
-                    />
-                  </label>
-                  <label class="flex flex-col gap-1">
-                    <span class="text-xs opacity-75">Type</span>
-                    <select
-                      class="select select-bordered select-sm min-h-11 w-full"
-                      aria-label="New exercise type"
-                      [value]="newMoveKind()"
-                      (change)="newMoveKind.set($any($event.target).value)"
-                    >
-                      @for (k of customKinds; track k[0]) {
-                        <option [value]="k[0]">{{ k[1] }}</option>
-                      }
-                    </select>
-                  </label>
-                  <button type="button" class="btn btn-outline min-h-11" (click)="createAndAdd()">Create and add</button>
-                </div>
-              }
-            </div>
-
-            <p class="text-xs opacity-75 m-0">
-              Use weights that leave about 2–3 good reps in reserve. Ask gym staff to check your form on anything new.
-            </p>
-          </div>
-        </section>
-      </ng-template>
-
-      @if (postRoutineKey(); as pk) {
-        <wt-routine-card [day]="day()" [routineKey]="pk" />
-      }
-
-      @if (hasActionButtons()) {
-        <div class="flex flex-wrap gap-2">
-          @if (!showGym()) {
-            <button type="button" class="btn btn-outline flex-1 min-w-36 min-h-11" (click)="addExtra('gym')">Add gym workout</button>
-          } @else if (state.addingGymDate() === activeDate() && plan().kind !== 'gym' && gymDoneSets() === 0) {
-            <button type="button" class="btn btn-outline flex-1 min-w-36 min-h-11" (click)="hideExtra('gym')">Hide gym workout</button>
           }
 
-          @if (!showCardio()) {
-            <button type="button" class="btn btn-outline flex-1 min-w-36 min-h-11" (click)="addExtra('cardio')">Add cardio</button>
-          } @else if (state.addingCardioDate() === activeDate() && plan().kind !== 'cardio' && !(plan().kind === 'gym' && plan().minutes) && cardioList().length === 0) {
-            <button type="button" class="btn btn-outline flex-1 min-w-36 min-h-11" (click)="hideExtra('cardio')">Hide cardio</button>
+          @if (returnTip(); as tip) {
+            <p class="text-sm bg-info/15 border border-info/30 rounded-lg px-2.5 py-2 m-0" data-testid="return-tip">{{ tip }}</p>
           }
 
-          @if (nothingLogged()) {
-            <button type="button" class="btn btn-outline flex-1 min-w-36 min-h-11" (click)="toggleRest()">
-              {{ day().rest ? 'Undo rest day' : 'Mark as rest day' }}
-            </button>
+          @if (nextPart()) {
+            <button type="button" class="main-btn" data-testid="next-step" (click)="goToNextPart()">{{ nextLabel() }}</button>
           }
         </div>
-      }
 
-      <section class="card bg-base-100 border border-base-300 shadow-xs">
-        <div class="card-body p-4 gap-2">
-          <div class="flex items-center justify-between gap-2">
-            <h2 class="text-base font-bold m-0">Note</h2>
-            <span class="text-xs opacity-75" data-testid="note-status">
-              {{ noteText().trim() ? 'Saved' : '' }}
-            </span>
-          </div>
-          <textarea
-            rows="2"
-            maxlength="2000"
-            aria-label="Note for this day"
-            placeholder="How did it feel? Anything to remember?"
-            class="textarea textarea-bordered w-full"
-            [value]="noteText()"
-            (input)="onNoteInput($event)"
-            (change)="onNoteInput($event)"
-          ></textarea>
-        </div>
+        @if (preRoutineKey(); as pk) {
+          <wt-routine-card #warmUp [day]="day()" [routineKey]="pk" />
+        }
+
+        @if (plan().kind === 'cardio') {
+          @if (showCardio()) {
+            <wt-cardio-card [day]="day()" [plan]="plan()" />
+          }
+          @if (showGym()) {
+            <ng-container [ngTemplateOutlet]="exerciseList" />
+          }
+        } @else {
+          @if (showGym()) {
+            <ng-container [ngTemplateOutlet]="exerciseList" />
+          }
+          @if (showCardio()) {
+            <wt-cardio-card [day]="day()" [plan]="plan()" />
+          }
+        }
+
+        @if (postRoutineKey(); as pk) {
+          <wt-routine-card #coolDown [day]="day()" [routineKey]="pk" />
+        }
       </section>
 
-      <p class="text-xs bg-warning/15 border border-warning/30 rounded-lg px-2.5 py-2 m-0" data-testid="safety-note">{{ safety }}</p>
+      <ng-template #exerciseList>
+        @if (plan().kind !== 'gym') {
+          <h3 class="workout-part part-title extra-title" data-testid="gym-title">{{ gymSectionTitle() }}</h3>
+        }
+        @for (slot of slots(); track slot.id) {
+          <wt-exercise-tile
+            [day]="day()"
+            [slot]="slot"
+            [next]="nextPart() === 'exercise' && gymDoneSets() > 0 && nextExercise()?.id === slot.id"
+            (open)="openExercise(slot.id)"
+          />
+        } @empty {
+          <p class="workout-part text-sm m-0 px-3.5 py-3">No exercises for this day. Add one below.</p>
+        }
+      </ng-template>
+
+      <div class="flex flex-wrap gap-2 empty:hidden">
+        @if (showGym()) {
+          <button
+            type="button"
+            class="btn btn-outline min-h-11"
+            [attr.aria-expanded]="'' + addPanelOpen()"
+            (click)="addPanelOpen.set(!addPanelOpen())"
+          >Add exercise</button>
+          @if (canSwapToHome()) {
+            <button type="button" class="btn btn-outline min-h-11" data-testid="home-workout-btn" (click)="swapAllToHome()">Switch to home</button>
+          }
+          @if (canRestoreGym()) {
+            <button type="button" class="btn btn-outline min-h-11" data-testid="gym-workout-btn" (click)="restoreGymSwaps()">Back to gym</button>
+          }
+          @if (state.addingGymDate() === activeDate() && plan().kind !== 'gym' && gymDoneSets() === 0) {
+            <button type="button" class="btn btn-outline min-h-11" (click)="hideExtra('gym')">Hide gym workout</button>
+          }
+        } @else {
+          <button type="button" class="btn btn-outline min-h-11" (click)="addExtra('gym')">Add gym workout</button>
+        }
+
+        @if (!showCardio()) {
+          <button type="button" class="btn btn-outline min-h-11" (click)="addExtra('cardio')">Add cardio</button>
+        } @else if (state.addingCardioDate() === activeDate() && plan().kind !== 'cardio' && !(plan().kind === 'gym' && plan().minutes) && cardioList().length === 0) {
+          <button type="button" class="btn btn-outline min-h-11" (click)="hideExtra('cardio')">Hide cardio</button>
+        }
+
+        @if (nothingLogged()) {
+          <button type="button" class="btn btn-outline min-h-11" (click)="toggleRest()">
+            {{ day().rest ? 'Undo rest day' : 'Mark as rest day' }}
+          </button>
+        }
+      </div>
+
+      @if (showGym() && addPanelOpen()) {
+        <section class="workout-card add-panel" aria-label="Add exercise">
+          <label class="flex flex-col gap-1">
+            <span class="text-xs opacity-75">Add to</span>
+            <select
+              class="select select-bordered select-sm min-h-11 w-full"
+              aria-label="Add to"
+              [value]="addScope()"
+              (change)="addScope.set($any($event.target).value)"
+            >
+              <option value="always">Every workout</option>
+              <option value="today">Today only</option>
+            </select>
+          </label>
+
+          @if (availableCount() > 0) {
+            <label class="flex flex-col gap-1">
+              <span class="text-xs opacity-75">Exercise</span>
+              <select
+                class="select select-bordered select-sm min-h-11 w-full"
+                aria-label="Exercise to add"
+                [value]="selectedAddId()"
+                (change)="selectedAddId.set($any($event.target).value)"
+              >
+                @if (availPlan().length) {
+                  <optgroup label="From the plan">
+                    @for (m of availPlan(); track m.id) {
+                      <option [value]="m.id">{{ m.name }}</option>
+                    }
+                  </optgroup>
+                }
+                @if (availOptional().length) {
+                  <optgroup label="Optional families">
+                    @for (m of availOptional(); track m.id) {
+                      <option [value]="m.id">{{ m.name }}</option>
+                    }
+                  </optgroup>
+                }
+                @if (availAlternates().length) {
+                  <optgroup label="Alternates">
+                    @for (m of availAlternates(); track m.id) {
+                      <option [value]="m.id">{{ m.name }}{{ m.home ? ' (manual · home)' : '' }}</option>
+                    }
+                  </optgroup>
+                }
+                @if (availCustom().length) {
+                  <optgroup label="Your exercises">
+                    @for (m of availCustom(); track m.id) {
+                      <option [value]="m.id">{{ m.name }}</option>
+                    }
+                  </optgroup>
+                }
+              </select>
+            </label>
+            <button type="button" class="btn btn-primary min-h-11" (click)="addSelectedMove()">Add</button>
+          }
+
+          <h3 class="text-sm font-bold mt-1.5 m-0">Not listed? Create your own</h3>
+          <label class="flex flex-col gap-1">
+            <span class="text-xs opacity-75">Name</span>
+            <input
+              #newNameInput
+              type="text"
+              maxlength="60"
+              placeholder="For example, cable crunch"
+              aria-label="New exercise name"
+              class="input input-bordered input-sm min-h-11 w-full"
+              [value]="newMoveName()"
+              (input)="newMoveName.set($any($event.target).value)"
+            />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-xs opacity-75">Type</span>
+            <select
+              class="select select-bordered select-sm min-h-11 w-full"
+              aria-label="New exercise type"
+              [value]="newMoveKind()"
+              (change)="newMoveKind.set($any($event.target).value)"
+            >
+              @for (k of customKinds; track k[0]) {
+                <option [value]="k[0]">{{ k[1] }}</option>
+              }
+            </select>
+          </label>
+          <button type="button" class="btn btn-outline min-h-11" (click)="createAndAdd()">Create and add</button>
+        </section>
+      }
+
+      <section>
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <h2 class="part-title">Note</h2>
+          <span class="part-note" data-testid="note-status">{{ noteText().trim() ? 'Saved' : '' }}</span>
+        </div>
+        <textarea
+          rows="2"
+          maxlength="2000"
+          aria-label="Note for this day"
+          placeholder="How did it feel? Anything to remember?"
+          class="textarea textarea-bordered w-full"
+          [value]="noteText()"
+          (input)="onNoteInput($event)"
+          (change)="onNoteInput($event)"
+        ></textarea>
+      </section>
+
+      <div class="flex flex-col gap-2">
+        @if (showGym()) {
+          <p class="part-note m-0">Use weights that leave about 2–3 good reps in reserve. Ask gym staff to check your form on anything new.</p>
+        }
+        <p class="part-note m-0" data-testid="safety-note">{{ safety }}</p>
+      </div>
 
       @if (openSlot(); as activeSlot) {
         <wt-exercise-modal
@@ -495,6 +450,12 @@ export class TodayPageComponent {
 
   readonly setupDate = signal(nextMonday(this.state.today()));
   readonly addPanelOpen = signal(false);
+  readonly modeOpen = signal(false);
+  /** Start workout was pressed, so the button moves on to the first exercise. */
+  private readonly warmUpOpened = signal(false);
+  private readonly warmUpRef = viewChild<RoutineCardComponent>('warmUp');
+  private readonly coolDownRef = viewChild<RoutineCardComponent>('coolDown');
+  private readonly cardioRef = viewChild(CardioCardComponent);
   readonly addScope = signal<'always' | 'today'>('always');
   readonly selectedAddId = signal('');
   readonly newMoveName = signal('');
@@ -518,15 +479,24 @@ export class TodayPageComponent {
   readonly isOverridden = computed(
     () => !this.day().rest && Boolean(this.day().mode) && this.day().mode !== this.scheduledMode(),
   );
-  readonly planCaption = computed(() => {
+  /** The planned type, when this day was switched to another one. */
+  readonly switchedFrom = computed(() => {
+    if (!this.isOverridden()) return null;
+    const scheduled = this.scheduledMode();
+    return scheduled ? workoutModeById(scheduled).label.toLowerCase() : 'a rest day';
+  });
+  readonly dayTitle = computed(() => {
     if (this.day().rest) return 'Rest day';
-    if (this.isOverridden()) {
-      const scheduled = this.scheduledMode();
-      return scheduled
-        ? `Switched · planned: ${workoutModeById(scheduled).label}`
-        : 'Switched · planned: Rest';
-    }
-    return this.isToday() ? 'Planned today' : 'Planned';
+    const p = this.plan();
+    if (p.kind !== 'gym' || p.minutes == null) return p.title;
+    return `${workoutModeById(this.activeGymSplit()).label} and a walk`;
+  });
+  readonly daySubtitle = computed(() => {
+    if (this.day().rest) return 'Recovery is part of the plan.';
+    const p = this.plan();
+    if (p.kind !== 'gym') return p.time;
+    const n = this.slots().length;
+    return `${n} ${n === 1 ? 'exercise' : 'exercises'}, ${p.time}`;
   });
   readonly gymSectionTitle = computed(() => {
     const split = this.activeGymSplit();
@@ -534,11 +504,13 @@ export class TodayPageComponent {
     if (split === 'lower-body') return 'Lower-body workout';
     return 'Gym workout';
   });
-  readonly gymSectionSubtitle = computed(() => workoutModeById(this.activeGymSplit()).subtitle);
   readonly weekDays = computed(() => weekDates(mondayOf(this.activeDate())));
   readonly weekGoal = computed(() => weekCardioGoal(mondayOf(this.activeDate())));
   readonly weekSum = computed(() => this.state.activeWeekSummary());
-  readonly isPlanDone = computed(() => planDone(this.activeDate(), this.day()));
+  /** One set already counts the visit, but the badge waits until only the cool-down is left. */
+  readonly isPlanDone = computed(
+    () => planDone(this.activeDate(), this.day()) && (this.nextPart() === null || this.nextPart() === 'cool-down'),
+  );
 
   readonly returnGapDays = computed(() => daysSinceLastGym(this.state.days(), this.activeDate()));
   readonly returnTip = computed(() => {
@@ -558,7 +530,7 @@ export class TodayPageComponent {
     if (is2027Plan(d)) {
       const b = blockOfDate(d);
       if (!b && d < '2027-01-01') {
-        return '2027 plan · Early start · Build & balance';
+        return '2027 plan, early start';
       }
       const yr = d.slice(0, 4);
       const wk = yearWeekNumber(d);
@@ -668,17 +640,55 @@ export class TodayPageComponent {
   readonly availCustom = computed(() => this.availableMoves().filter(m => Boolean(m.custom)));
 
   readonly nothingLogged = computed(() => this.gymDoneSets() === 0 && this.cardioList().length === 0);
-  readonly hasActionButtons = computed(() => {
-    const p = this.plan();
-    const g = this.showGym();
-    const c = this.showCardio();
-    return Boolean(
-      !g ||
-        (g && this.state.addingGymDate() === this.activeDate() && p.kind !== 'gym' && this.gymDoneSets() === 0) ||
-        !c ||
-        (c && this.state.addingCardioDate() === this.activeDate() && p.kind !== 'cardio' && !(p.kind === 'gym' && p.minutes) && this.cardioList().length === 0) ||
-        this.nothingLogged(),
-    );
+  readonly nextExercise = computed<{ id: string; name: string; set: number } | null>(() => {
+    if (!this.showGym()) return null;
+    const d = this.day();
+    for (const slot of this.slots()) {
+      const move = this.activeSlotMove(d, slot);
+      const total = setCountFor(d, move, lastPerformance(this.state.days(), move.id, d.date));
+      const sets = d.gym?.sets?.[move.id] || [];
+      for (let i = 0; i < total; i++) {
+        if (!sets[i]?.done) return { id: slot.id, name: move.name, set: i + 1 };
+      }
+    }
+    return null;
+  });
+
+  private routineHasSteps(key: RoutineKey | null, how: 'some' | 'every'): boolean {
+    const steps = this.day().steps;
+    return Boolean(key && ROUTINES[key].steps[how](s => steps?.[s.id] === true));
+  }
+
+  readonly nextPart = computed<WorkoutPart | null>(() => {
+    const cardioLogged = this.cardioList().length > 0;
+    const post = this.postRoutineKey();
+    return nextWorkoutPart({
+      // An earlier day is being filled in afterwards, so it goes straight to logging.
+      started:
+        !this.isToday() || this.warmUpOpened() || !this.nothingLogged() || this.routineHasSteps(this.preRoutineKey(), 'some'),
+      hasWarmUp: this.preRoutineKey() !== null,
+      exerciseLeft: this.nextExercise() !== null,
+      cardioLeft: this.showCardio() && !cardioLogged,
+      coolDownLeft: this.isToday() && post !== null && !this.routineHasSteps(post, 'every'),
+      cardioFirst: this.plan().kind === 'cardio',
+    });
+  });
+
+  readonly nextLabel = computed(() => {
+    const verb = this.isToday() ? 'Continue' : 'Log';
+    switch (this.nextPart()) {
+      case 'exercise': {
+        const ex = this.nextExercise();
+        const name = ex?.name.replace(/ \(.*\)$/, '').replace(/ machine$/i, '');
+        return `${verb}: ${name}, set ${ex?.set}`;
+      }
+      case 'cardio':
+        return `${verb}: ${this.plan().kind === 'gym' ? 'Walk' : 'Cardio'}`;
+      case 'cool-down':
+        return `${verb}: Cool-down`;
+      default:
+        return 'Start workout';
+    }
   });
 
   readonly noteText = computed(() => this.day().note || '');
@@ -720,12 +730,13 @@ export class TodayPageComponent {
     });
   });
 
-  readonly allHomeMode = computed(() => !this.canSwapToHome() && this.canRestoreGym());
-
   constructor() {
     effect(() => {
       this.activeDate();
       this.openSlotId.set(null);
+      this.modeOpen.set(false);
+      this.addPanelOpen.set(false);
+      this.warmUpOpened.set(false);
     });
 
     effect(() => {
@@ -741,6 +752,24 @@ export class TodayPageComponent {
         this.selectedAddId.set(ordered[0]?.id ?? '');
       }
     });
+  }
+
+  goToNextPart(): void {
+    switch (this.nextPart()) {
+      case 'warm-up':
+        this.warmUpOpened.set(true);
+        this.warmUpRef()?.reveal();
+        break;
+      case 'exercise':
+        this.openSlotId.set(this.nextExercise()?.id ?? null);
+        break;
+      case 'cardio':
+        this.cardioRef()?.reveal();
+        break;
+      case 'cool-down':
+        this.coolDownRef()?.reveal();
+        break;
+    }
   }
 
   openExercise(slotId: string): void {
@@ -870,6 +899,7 @@ export class TodayPageComponent {
 
   async selectMode(mode: DayMode): Promise<void> {
     const d = this.day();
+    this.modeOpen.set(false);
     if (this.activeMode() === mode && !d.rest) return;
     const prevMode = d.mode;
     const prevRest = d.rest;

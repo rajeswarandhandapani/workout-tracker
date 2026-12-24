@@ -12,6 +12,11 @@ wt-data-page {
 }
 
 :root {
+  /* Readable on both card and page backgrounds in every theme, unlike the themes' own primary. */
+  --wt-act: color-mix(in oklab, var(--color-primary) 46%, var(--color-base-content));
+  --wt-muted: color-mix(in oklab, var(--color-base-content) 88%, var(--color-base-100));
+  --wt-tabs: calc(66px + env(safe-area-inset-bottom));
+  --wt-rest-h: 60px;
   --wt-gym: var(--color-info);
   --wt-on-gym: var(--color-info-content);
   --wt-cardio: var(--color-warning);
@@ -31,6 +36,16 @@ wt-data-page {
   --wt-art-shorts: color-mix(in oklab, #39445a 72%, var(--color-base-content)); /* lighter on dark themes, so the far leg shows */
   --wt-art-shoe: #f4f4f2;
   --wt-art-work: #e5484d;
+}
+
+/* The two default themes have hand-picked action colors; the mix above covers the rest. */
+:root:not([data-theme]),
+[data-theme=nord] { --wt-act: #3f628d; }
+
+[data-theme=dim] { --wt-act: var(--color-primary); }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { --wt-act: var(--color-primary); }
 }
 
 /* Calendar status colors */
@@ -178,13 +193,13 @@ wt-day-cell {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 40px;
+  min-height: 44px;
   padding: 6px 4px;
   border-radius: 0.55rem;
   border: 1px solid transparent;
   background: transparent;
   color: color-mix(in oklab, var(--color-base-content) 76%, transparent);
-  font-size: 0.78rem;
+  font-size: .88rem;
   font-weight: 600;
   line-height: 1.15;
   text-align: center;
@@ -231,221 +246,257 @@ wt-day-cell {
   opacity: 0.5;
 }
 
-@media (max-width: 360px) {
-  .mode-pill {
-    font-size: 0.7rem;
-    padding: 6px 2px;
-  }
-}
-
-/* Gym workout square tile grid */
-.exercise-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-@media (min-width: 520px) {
-  .exercise-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-.exercise-tile {
-  aspect-ratio: 1;
-  min-width: 0;
-  width: 100%;
-  padding: 10px;
-  border-radius: 0.75rem;
-  border: 1px solid var(--color-base-300);
+/* Workout card: one list in workout order */
+.workout-card {
   background: var(--color-base-100);
-  color: var(--color-base-content);
+  border-radius: .75rem;
+  overflow: clip;
+}
+
+.workout-head {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 6px;
-  text-align: left;
+  gap: 10px;
+  padding: 12px 14px 14px;
+}
+
+.workout-title {
+  margin: 0;
+  font-size: 1.19rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -.01em;
+  text-wrap: balance;
+}
+
+.part-title {
+  margin: 0;
+  font-size: .94rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.part-note {
+  font-size: .81rem;
+  line-height: 1.35;
+  color: var(--wt-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.main-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 50px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: .5rem;
+  background: var(--wt-act);
+  color: var(--color-base-100);
+  font-size: 1.06rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
   cursor: pointer;
-  overflow: hidden;
-  transition: border-color .15s ease, background-color .15s ease, transform .1s ease, box-shadow .15s ease;
 }
 
-.exercise-tile:hover {
-  border-color: color-mix(in oklab, var(--color-primary) 55%, var(--color-base-300));
-  box-shadow: 0 2px 10px color-mix(in oklab, var(--color-base-content) 8%, transparent);
+.main-btn:active { filter: brightness(.94); }
+
+.text-btn {
+  flex: none;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--wt-act);
+  font-size: .88rem;
+  font-weight: 650;
+  cursor: pointer;
 }
 
-.exercise-tile:active {
-  transform: scale(0.98);
-}
-
-.exercise-tile:focus-visible {
-  outline: 2px solid var(--color-primary);
+.main-btn:focus-visible,
+.text-btn:focus-visible,
+.day-arrow:focus-visible {
+  outline: 2px solid var(--wt-act);
   outline-offset: 2px;
 }
 
-.exercise-tile.in-progress {
-  border-color: color-mix(in oklab, var(--color-primary) 55%, var(--color-base-300));
-  background: color-mix(in oklab, var(--color-primary) 6%, var(--color-base-100));
-}
-
-.exercise-tile.complete {
-  border-color: color-mix(in oklab, var(--color-success) 55%, var(--color-base-300));
-  background: color-mix(in oklab, var(--color-success) 10%, var(--color-base-100));
-}
-
-.tile-top {
+.set-progress {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  min-width: 0;
-  width: 100%;
+  gap: 10px;
 }
 
-.tile-family {
-  font-size: .68rem;
-  font-weight: 600;
-  line-height: 1.2;
-  opacity: .7;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
+.set-progress progress { flex: 1; height: 6px; }
+
+.workout-part {
+  border-top: 1px solid var(--color-base-300);
 }
 
-.tile-status {
+.workout-part summary,
+.cardio-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 14px;
+}
+
+.workout-part summary {
+  list-style: none;
+  cursor: pointer;
+  scroll-margin-top: 12px;
+}
+
+.workout-part summary::-webkit-details-marker { display: none; }
+
+.workout-part summary > .part-title { flex: 1; }
+
+.workout-part summary::after {
+  content: "";
   flex: none;
-  font-size: .68rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: var(--color-base-200);
-  color: color-mix(in oklab, var(--color-base-content) 75%, transparent);
+  width: 8px;
+  height: 8px;
+  margin: -4px 4px 0 2px;
+  border: solid var(--wt-muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
 }
 
-.tile-status-active {
-  background: color-mix(in oklab, var(--color-primary) 16%, var(--color-base-100));
-  color: var(--color-primary);
+.workout-part details[open] > summary::after,
+details.workout-part[open] > summary::after {
+  margin-top: 4px;
+  transform: rotate(225deg);
 }
 
-.tile-status-done {
+.workout-part summary:focus-visible,
+.exercise-tile:focus-visible {
+  outline: 2px solid var(--wt-act);
+  outline-offset: -3px;
+  border-radius: .5rem;
+}
+
+details.workout-part { scroll-margin-top: calc(12px + env(safe-area-inset-top)); }
+
+.workout-part .cardio-entry + details,
+.cardio-entry + .cardio-entry {
+  border-top: 1px solid var(--color-base-300);
+}
+
+.extra-title { padding: 14px 14px 8px; }
+
+.cardio-form,
+.add-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 14px 14px;
+}
+
+.add-panel { padding-top: 14px; }
+
+.done-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
   background: var(--color-success);
   color: var(--color-success-content);
+  font-size: .9rem;
+  font-weight: 700;
+}
+
+/* Exercise rows */
+.exercise-tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 6px 14px 6px 10px;
+  border: 0;
+  border-top: 1px solid var(--color-base-300);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.exercise-tile:active,
+.exercise-tile.is-next {
+  background: color-mix(in oklab, var(--color-primary) 13%, var(--color-base-100));
+}
+
+@media (hover: hover) {
+  .exercise-tile:hover { background: color-mix(in oklab, var(--color-primary) 9%, var(--color-base-100)); }
 }
 
 .tile-art {
-  flex: 1 1 auto;
-  min-height: 0;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 0.5rem;
+  flex: none;
+  width: 62px;
+  height: 46px;
+  border-radius: .3rem;
   background: var(--wt-art-bg);
   overflow: hidden;
-  padding: 2px;
 }
 
-.tile-art wt-art-thumb {
+.tile-text {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-}
-
-.tile-art svg.art {
-  width: auto;
-  height: 100%;
-  max-width: 100%;
-  max-height: 100%;
-}
-
-.tile-bottom {
-  display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 4px;
+  gap: 1px;
   min-width: 0;
-  width: 100%;
 }
 
 .tile-name {
-  font-size: .82rem;
-  font-weight: 700;
-  line-height: 1.2;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  font-size: .94rem;
+  font-weight: 650;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
-.tile-meta {
+.tile-sub {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  min-width: 0;
-  font-size: .7rem;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  font-size: .81rem;
+  line-height: 1.35;
+  color: var(--wt-muted);
   font-variant-numeric: tabular-nums;
-  line-height: 1.2;
 }
 
-.tile-plan {
-  opacity: .75;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
+.tile-rate {
+  color: var(--wt-act);
+  font-weight: 650;
 }
 
-.tile-badge {
+/* The number to set on the machine is the largest thing in the row. */
+.tile-value {
   flex: none;
+  font-size: 1.38rem;
   font-weight: 700;
-  color: var(--color-primary);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.tile-dots {
-  display: flex;
-  gap: 4px;
-  width: 100%;
+.tile-value small {
+  font-size: .81rem;
+  font-weight: 500;
+  color: var(--wt-muted);
 }
 
-.tile-dot {
-  flex: 1;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--color-base-300);
-  transition: background-color .15s ease;
+.tile-first {
+  flex: none;
+  font-size: .81rem;
+  color: var(--wt-muted);
 }
 
-.tile-dot.done {
-  background: var(--color-success);
-}
-
-@media (max-width: 360px) {
-  .exercise-grid {
-    gap: 8px;
-  }
-  .exercise-tile {
-    padding: 8px;
-    gap: 4px;
-  }
-  .tile-name {
-    font-size: .76rem;
-    -webkit-line-clamp: 1;
-  }
-  .tile-family,
-  .tile-status,
-  .tile-meta {
-    font-size: .64rem;
-  }
-}
-
-/* Exercise detail modal — sits above sticky header (20) and below rest timer (35) & toast (40) */
+/* Exercise detail modal — sits above the tab bar (20) and below rest timer (35) & toast (40) */
 .exercise-modal {
   z-index: 25;
   align-items: flex-end;
@@ -608,9 +659,9 @@ wt-day-cell {
 .art-hint {
   display: block;
   width: 100%;
-  font-size: .68rem;
+  font-size: .75rem;
   font-weight: 600;
-  color: color-mix(in oklab, var(--color-base-content) 75%, transparent);
+  color: var(--wt-muted);
   background: var(--color-base-100);
   border-top: 1px solid var(--color-base-300);
   padding: 1px 0;
@@ -629,23 +680,26 @@ wt-day-cell {
 .line-gym { fill: none; stroke: var(--wt-gym); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .dot-gym { fill: var(--wt-gym); stroke: var(--color-base-100); stroke-width: 2; }
 
-/* Floating rest/hold timer bar (#rest) */
+/* Rest/hold timer (#rest): sits on top of the tab bar, or at the bottom edge while a sheet covers the tabs */
 .rest-bar {
   position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: calc(12px + env(safe-area-inset-bottom));
-  width: min(calc(100% - 24px), 460px);
+  left: 0;
+  right: 0;
+  bottom: var(--wt-tabs);
+  min-height: var(--wt-rest-h);
+  padding: 8px max(16px, calc(50% - 324px));
   background: var(--color-neutral);
   color: var(--color-neutral-content);
-  border-radius: 0.875rem;
-  padding: 10px 12px 14px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, .24);
   display: flex;
   align-items: center;
   gap: 8px;
   z-index: 35;
   overflow: hidden;
+}
+
+body:has(.exercise-modal) .rest-bar {
+  bottom: 0;
+  padding-bottom: calc(8px + env(safe-area-inset-bottom));
 }
 
 .rest-bar > span {
@@ -658,12 +712,15 @@ wt-day-cell {
 }
 
 .rest-bar > b {
-  font-size: 1.25rem;
+  font-size: 1.5rem;
   font-variant-numeric: tabular-nums;
   flex: none;
 }
 
 .rest-bar button {
+  min-height: 44px;
+  min-width: 46px;
+  padding-inline: 8px;
   color: inherit;
   border-color: color-mix(in oklab, var(--color-neutral-content) 40%, transparent);
 }
@@ -684,25 +741,6 @@ wt-day-cell {
   transition: width .25s linear;
 }
 
-/* Routine accordion summary indicator */
-details.routine > summary {
-  list-style: none;
-  cursor: pointer;
-}
-
-details.routine > summary::-webkit-details-marker {
-  display: none;
-}
-
-details.routine > summary::after {
-  content: "▾";
-  opacity: .65;
-}
-
-details.routine:not([open]) > summary::after {
-  content: "▸";
-}
-
 /* Effort toggle & day chip */
 .effort-btn[aria-pressed=true],
 .day-chip[aria-pressed=true],
@@ -713,7 +751,7 @@ details.routine:not([open]) > summary::after {
 }
 
 [id^="plan-"] {
-  scroll-margin-top: 68px;
+  scroll-margin-top: calc(12px + env(safe-area-inset-top));
 }
 
 input[type=number]::-webkit-outer-spin-button,
@@ -728,3 +766,189 @@ input[type=number] {
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
+
+/* App frame: tab bar instead of the kit's top header */
+kit-app-shell > .app-header { display: none; }
+
+/* Empty flex items would still add the page gap. */
+wt-sync-notice:empty,
+router-outlet { display: none; }
+
+.app-main { padding-top: calc(12px + env(safe-area-inset-top)); }
+
+body { padding-bottom: calc(var(--wt-tabs) + 24px); }
+
+body:has(#rest:not([hidden])) { padding-bottom: calc(var(--wt-tabs) + var(--wt-rest-h) + 24px); }
+
+/* Keeps scrolled content from showing behind the phone's status bar. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top);
+  background: var(--color-base-200);
+  z-index: 20;
+}
+
+#toast { bottom: calc(var(--wt-tabs) + 12px); }
+
+body:has(#rest:not([hidden])) #toast { bottom: calc(var(--wt-tabs) + var(--wt-rest-h) + 12px); }
+
+.tab-bar {
+  position: fixed;
+  inset: auto 0 0;
+  height: var(--wt-tabs);
+  padding: 2px 8px env(safe-area-inset-bottom);
+  background: var(--color-base-100);
+  border-top: 1px solid var(--color-base-300);
+  z-index: 20;
+}
+
+.tab-bar-inner {
+  display: flex;
+  max-width: 480px;
+  height: 100%;
+  margin: 0 auto;
+}
+
+.tab-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--wt-muted);
+  font-size: .75rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tab-btn[aria-current=page] {
+  color: var(--wt-act);
+  font-weight: 700;
+}
+
+.tab-btn:focus-visible {
+  outline: 2px solid var(--wt-act);
+  outline-offset: -4px;
+  border-radius: .5rem;
+}
+
+.tab-btn svg,
+.day-arrow svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sync-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px 0 14px;
+  border-radius: .5rem;
+  background: color-mix(in oklab, var(--color-warning) 22%, var(--color-base-100));
+  font-size: .88rem;
+}
+
+/* Today: day, week strip and week totals */
+.day-head {
+  display: flex;
+  align-items: flex-start;
+  margin-right: -10px;
+}
+
+.day-title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -.02em;
+}
+
+.day-back { padding-left: 0; }
+
+.day-arrow {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.day-arrow:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+.strip .cell {
+  aspect-ratio: auto;
+  height: 44px;
+}
+
+/* Days still to come: plain, but readable. */
+.strip .cell:disabled {
+  background: transparent;
+  color: var(--wt-muted);
+  opacity: 1;
+}
+
+.strip .cell .cell-day {
+  font-size: .88rem;
+  font-weight: 600;
+  opacity: 1;
+}
+
+.strip .cell[data-s=open] {
+  color: var(--color-base-content);
+}
+
+.week-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.week-stat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 6px;
+  font-size: .81rem;
+  color: var(--wt-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.week-stat b {
+  font-size: 1rem;
+  color: var(--color-base-content);
+}
+
+.week-bar {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin-top: 4px;
+}
+
+.week-bar-cardio { color: color-mix(in oklab, var(--wt-cardio) 78%, var(--color-base-content)); }
+.week-bar-gym { color: var(--wt-gym); }
+
+/* Phones zoom the page when a focused field has text under 16px. */
+.input,
+.select,
+.textarea { font-size: 1rem; }
