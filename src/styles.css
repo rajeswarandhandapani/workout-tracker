@@ -20,7 +20,7 @@
   --wt-art-far: color-mix(in oklab, var(--color-primary) 42%, var(--color-base-100));
   --wt-art-skin: #cf9670;
   --wt-art-hair: #3b2a22;
-  --wt-art-shorts: #39445a;
+  --wt-art-shorts: color-mix(in oklab, #39445a 72%, var(--color-base-content)); /* lighter on dark themes, so the far leg shows */
   --wt-art-shoe: #f4f4f2;
   --wt-art-work: #e5484d;
 }

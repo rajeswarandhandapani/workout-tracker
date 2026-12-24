@@ -42,7 +42,7 @@ export interface SolvedPose extends PoseInput {
   an2?: Vec2;
 }
 
-type Muscle = 'chest' | 'shoulders' | 'triceps' | 'back' | 'core' | 'glutes' | 'quads' | 'hamstrings';
+type Muscle = 'chest' | 'shoulders' | 'triceps' | 'back' | 'core' | 'glutes' | 'quads' | 'hamstrings' | 'calves' | 'hips' | 'sides';
 
 interface SceneDef {
   poses: PoseInput[];
@@ -54,6 +54,31 @@ interface SceneDef {
   track?: (t: number) => Partial<PoseInput>;
   draw: (p: SolvedPose, t: number) => { back: SvgSpec[]; front: SvgSpec[] };
   extra?: (p: SolvedPose) => SvgSpec[];
+  /** Draws the scene at this size, standing on the same floor, to leave room for the caption. */
+  scale?: number;
+  /** Repeats smoothly, with `t` running 0 to 2 over `ms`. `reverse` alternates two turns each way. */
+  cycle?: { ms: number; reverse?: boolean };
+}
+
+/** A pose seen from the front, for movements that go sideways. Left and right are the viewer's. */
+interface FrontPose {
+  hip: Vec2;
+  lean?: number;
+  /** Elbow and hand of the left arm, then the right. Shorter arms look like they point at the viewer. */
+  arms: [[Vec2, Vec2], [Vec2, Vec2]];
+  /** Set when the right arm only helps, so just the left one is highlighted. */
+  leftOnly?: boolean;
+}
+
+interface FrontScene {
+  front: (t: number) => FrontPose;
+  works: Muscle[];
+  hold?: boolean;
+  arrow?: [Vec2, Vec2];
+  scale?: number;
+  cycle?: undefined;
+  /** Equipment held in the hands. */
+  held?: (p: FrontPose, t: number) => SvgSpec[];
 }
 
 const G = 168; // floor height
@@ -277,11 +302,12 @@ const farOff = (q: Vec2): Vec2 => add(q, [4, -2.5]);
 function detailedFigure(p: SolvedPose): SvgSpec[] {
   const t = (f: number, off: number) => along(p, f, off);
   const h = (x: number, y: number): Vec2 => add(add(p.head, p.rear, -x), p.up, y);
-  const foot = farOff(p.an);
-  const farLeg = limb(farOff(p.hip), [foot[0], p.an[1]], BODY.thigh, BODY.shin, p.leg ?? -1);
+  const foot = p.an2 ?? p.an;
+  const farLeg = limb(farOff(p.hip), [farOff(foot)[0], foot[1]], BODY.thigh, BODY.shin, (p.an2 && p.leg2) ?? p.leg ?? -1);
+  const farToe = (p.an2 ? p.toe2 : p.toe) ?? 0;
   return [
-    ...detailedArm(farOff(p.sh), farOff(p.el), farOff(p.ha), '-far'),
-    ...detailedLeg(farOff(p.hip), farLeg.mid, farLeg.end, p.toe ?? 0, '-far'),
+    ...detailedArm(farOff(p.sh), farOff(p.el2 ?? p.el), farOff(p.ha2 ?? p.ha), '-far'),
+    ...detailedLeg(farOff(p.hip), farLeg.mid, farLeg.end, farToe, '-far'),
     path(flesh(t(0.98, 0), h(-1, -5), 5.4, 4.6), 'art-skin'),
     path(
       blob([t(-0.1, 8), t(0.25, 7), t(0.7, 10), t(0.98, 7), t(1.1, 2), t(1.05, -5), t(0.8, -11.5), t(0.55, -9.5), t(0.25, -8.5), t(-0.1, -8)]),
@@ -301,19 +327,23 @@ function detailedFigure(p: SolvedPose): SvgSpec[] {
   ];
 }
 
+/** A point along a limb, `off` units towards its back (or its front if negative). */
+function beside(a: Vec2, b: Vec2): (f: number, off: number) => Vec2 {
+  const n = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const side: Vec2 = [-(b[1] - a[1]) / n, (b[0] - a[0]) / n];
+  return (f, off) => add(mid(a, b, f), side, off);
+}
+
+const glowAt = (t: number): SvgAttrs => ({ 'fill-opacity': r2(0.65 + 0.35 * t) });
+
 /** Working muscles, glowing more as the effort `t` rises. */
 function muscleGlow(p: SolvedPose, works: Muscle[], t: number, layer: 'torso' | 'arm'): SvgSpec[] {
-  const glow = { 'fill-opacity': r2(0.65 + 0.35 * t) };
+  const glow = glowAt(t);
   const q = (f: number, off: number) => along(p, f, off);
-  /** A point along a limb, `off` units towards its back (or its front if negative). */
-  const on = (a: Vec2, b: Vec2) => {
-    const n = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const side: Vec2 = [-(b[1] - a[1]) / n, (b[0] - a[0]) / n];
-    return (f: number, off: number) => add(mid(a, b, f), side, off);
-  };
   const out: SvgSpec[] = [];
   if (layer === 'torso') {
-    const e = on(p.hip, p.kn);
+    const e = beside(p.hip, p.kn);
+    const c = beside(p.kn, p.an);
     const shapes: Partial<Record<Muscle, Vec2[]>> = {
       chest: [q(1, -2), q(0.96, -7), q(0.8, -11), q(0.58, -9.6), q(0.52, -5), q(0.6, 0), q(0.8, 1)],
       back: [q(0.94, 7), q(0.68, 9.4), q(0.4, 7.4), q(0.22, 5.4), q(0.3, 1), q(0.52, -3.5), q(0.8, -4)],
@@ -321,6 +351,8 @@ function muscleGlow(p: SolvedPose, works: Muscle[], t: number, layer: 'torso' | 
       glutes: [q(0.14, 8), q(-0.04, 9.4), q(-0.18, 6), q(-0.18, 0), q(-0.04, 1), q(0.08, 3.4)],
       quads: [e(0.2, -6.5), e(0.5, -8.6), e(0.8, -7.2), e(0.96, -4), e(0.8, -1), e(0.45, -0.8)],
       hamstrings: [e(0.2, 7), e(0.5, 8.4), e(0.8, 6.8), e(0.96, 4), e(0.8, 0.8), e(0.45, 0.4)],
+      calves: [c(0.08, 4.6), c(0.3, 7.4), c(0.55, 6), c(0.8, 3.4), c(0.55, 0.8), c(0.25, 0.4)],
+      hips: [q(0.18, -8), q(0.02, -8.8), e(0.25, -8.8), e(0.5, -7.4), e(0.36, -2), q(0.06, -1.5)],
     };
     for (const m of works) {
       const shape = shapes[m];
@@ -328,13 +360,74 @@ function muscleGlow(p: SolvedPose, works: Muscle[], t: number, layer: 'torso' | 
     }
   }
   if (layer === 'arm' && works.includes('triceps')) {
-    const e = on(p.sh, p.el);
+    const e = beside(p.sh, p.el);
     out.push(path(blob([e(0.25, 4.6), e(0.55, 5.4), e(0.95, 3.2), e(0.75, 1.2), e(0.4, 1)]), 'art-work', glow));
   }
   if (layer === 'arm' && works.includes('shoulders')) {
     out.push(path(flesh(add(p.sh, p.up, 1), mid(p.sh, p.el, 0.26), 5.2, 3.4), 'art-work', glow));
   }
   return out;
+}
+
+/* ---------- Front view ---------- */
+
+const FRONT = { shoulder: 13.5, hip: 5.5 };
+const frontUp = (p: FrontPose): Vec2 => [Math.sin(rad(p.lean ?? 0)), -Math.cos(rad(p.lean ?? 0))];
+/** A point on the torso, `f` of the way up and `x` to the viewer's right. */
+const frontAt = (p: FrontPose, f: number, x: number): Vec2 => {
+  const up = frontUp(p);
+  return add(add(p.hip, up, BODY.torso * f), [-up[1], up[0]], x);
+};
+const frontShoulder = (p: FrontPose, side: -1 | 1): Vec2 => frontAt(p, 0.95, side * FRONT.shoulder);
+
+function frontFigure(p: FrontPose, works: Muscle[], effort: number, held: SvgSpec[]): SvgSpec[] {
+  const q = (f: number, x: number) => frontAt(p, f, x);
+  const h = (x: number, y: number): Vec2 => add(q(1.42, x), frontUp(p), y);
+  const both = (half: Vec2[], at: (a: number, b: number) => Vec2): Vec2[] => [
+    ...half.map(([x, y]) => at(-x, y)),
+    ...half.slice().reverse().map(([x, y]) => at(x, y)),
+  ];
+  const glow = glowAt(effort);
+  const leg = (side: -1 | 1): SvgSpec[] => {
+    const hip: Vec2 = [p.hip[0] + side * FRONT.hip, p.hip[1]];
+    const an: Vec2 = [p.hip[0] + side * 11, G - 6];
+    const kn = mid(hip, an, 0.52);
+    const at = (x: number, y: number): Vec2 => [an[0] + side * x, an[1] - y];
+    return [
+      path(flesh(kn, an, 5.4, 3.5, 1.6, 1.6), 'art-skin'),
+      path(flesh(hip, kn, 8, 5.6, 1, 1), 'art-skin'),
+      path(flesh(hip, mid(hip, kn, 0.62), 8.8, 8, 0.6, 0.6), 'art-shorts'),
+      path(flesh(mid(kn, an, 0.8), an, 4, 4), 'art-sock'),
+      path(blob([at(-4.4, 1), at(-4.6, -4), at(0, -5.4), at(6, -5), at(6.4, -1.4), at(3.4, 2)]), 'art-shoe'),
+    ];
+  };
+  const arm = (side: -1 | 1): SvgSpec[] => {
+    const [el, ha] = p.arms[side < 0 ? 0 : 1];
+    const sh = frontShoulder(p, side);
+    return [
+      ...detailedArm(sh, el, ha),
+      ...(works.includes('shoulders') && !(p.leftOnly && side > 0) ? [path(flesh(sh, mid(sh, el, 0.3), 5.2, 3.6), 'art-work', glow)] : []),
+    ];
+  };
+  return [
+    ...leg(-1),
+    ...leg(1),
+    path(flesh(q(0.98, 0), q(1.3, 0), 5.6, 5), 'art-skin'),
+    path(blob(both([[10.5, -0.12], [9.6, 0.25], [12.4, 0.68], [16, 0.92], [12.5, 1.04], [5, 1.08]], (x, f) => q(f, x))), 'art-shirt'),
+    ...(works.includes('sides')
+      ? [path(blob([q(0.88, -13), q(0.6, -11), q(0.28, -9.2), q(0.02, -9.4), q(0.06, -4.6), q(0.32, -3.6), q(0.62, -4.6)]), 'art-work', glow)]
+      : []),
+    dot(h(-8.6, 0), 2.2, 'art-ear'),
+    dot(h(8.6, 0), 2.2, 'art-ear'),
+    path(blob(both([[2.6, -10], [7, -6.4], [8.4, 0], [7.4, 6.4], [3, 10]], h)), 'art-skin'),
+    path(blob([h(-8.8, 1.6), h(-9.2, 7), h(-5, 11.4), h(0, 12.4), h(5, 11.4), h(9.2, 7), h(8.8, 1.6), h(6.8, 5), h(0, 6.4), h(-6.8, 5)]), 'art-hair'),
+    dot(h(-3.2, 0.6), 1, 'art-hair'),
+    dot(h(3.2, 0.6), 1, 'art-hair'),
+    dot(h(0, -2.6), 1.1, 'art-ear'),
+    ...arm(-1),
+    ...arm(1),
+    ...held,
+  ];
 }
 
 /** A cushion with a soft highlight along its upper face. */
@@ -378,7 +471,227 @@ const pulldownMachine = (_p: SolvedPose, t: number, handle: Vec2) => {
   };
 };
 
-const SCENES: Record<string, SceneDef> = {
+/* ---------- Warm-up and stretch scenes, shared between routines ---------- */
+
+const nothing = (): { back: SvgSpec[]; front: SvgSpec[] } => ({ back: [], front: [] });
+const post = (x: number): SvgSpec => frame([x, 36], [x, G - 2], 7);
+
+/** A dashed loop showing the path of a circling joint. */
+const loop = (c: Vec2, rx: number, ry: number): SvgSpec =>
+  spec('polyline', {
+    points: Array.from({ length: 41 }, (_, i) => `${r2(c[0] + rx * Math.cos((i * Math.PI) / 20))},${r2(c[1] + ry * Math.sin((i * Math.PI) / 20))}`).join(' '),
+    class: 'art-cable',
+    'stroke-dasharray': '4 5',
+  });
+
+/** One foot through a walking step: on the ground for the first half of `s` (0 to 2), swinging forward for the rest. */
+function stepFoot(s: number): { x: number; y: number; toe: number } {
+  const u = s % 2;
+  if (u < 1) {
+    const toe = u < 0.2 ? -14 * (1 - u / 0.2) : u < 0.6 ? 0 : (26 * (u - 0.6)) / 0.4;
+    return { x: 19 - 38 * u, y: -13 * Math.max(0, Math.sin(rad(toe))), toe };
+  }
+  const v = u - 1;
+  return { x: -19 + 38 * ease(v), y: -5.7 * (1 - v) - 7 * Math.sin(Math.PI * v), toe: 26 - 40 * v };
+}
+
+/** Walking on the spot at `x`, with the ankles `ground` high. */
+const walk = (x: number, ground: number) => (t: number): Partial<PoseInput> => {
+  const near = stepFoot(t);
+  const far = stepFoot(t + 1);
+  const hip: Vec2 = [x, ground - 66 + 2 * Math.cos(Math.PI * t) ** 2];
+  const swing = 20 * Math.cos(Math.PI * t);
+  const hand = (k: number): Vec2 => [hip[0] + 5 + swing * k, hip[1] - 1 - Math.abs(swing) * 0.15];
+  return {
+    hip,
+    hand: hand(-1),
+    hand2: hand(1),
+    foot: [x + near.x, ground + near.y],
+    foot2: [x + far.x, ground + far.y],
+    toe: near.toe,
+    toe2: far.toe,
+  };
+};
+
+const STANDING: PoseInput = { hip: [112, 96], hand: [116, 96], foot: [112, 162] };
+
+const WALK: SceneDef = {
+  poses: [{ ...STANDING, lean: 3 }],
+  arrow: [[150, 62], [180, 62]],
+  works: [],
+  scale: 0.9,
+  cycle: { ms: 1300 },
+  track: walk(112, 162),
+  draw: nothing,
+};
+
+const TREADMILL: SceneDef = {
+  poses: [{ ...STANDING, lean: 3 }],
+  arrow: [[62, 150], [36, 150]],
+  works: [],
+  scale: 0.9,
+  cycle: { ms: 1300 },
+  track: walk(108, 157),
+  draw: () => ({
+    back: [box(48, 162, 138, 6, 'art-pad-fill', 3), frame([178, 66], [170, 162], 6), frame([148, 90], [175, 88], 5), ...cushion([170, 62], [180, 70], 8, [0, -1])],
+    front: [],
+  }),
+};
+
+const LEG_SWINGS: SceneDef = {
+  poses: [{ hip: [112, 96], lean: 0, hand: [152, 74], foot: [112, 162], foot2: [112, 162] }],
+  arrow: [[176, 112], [204, 104]],
+  works: ['glutes', 'hamstrings'],
+  scale: 0.9,
+  track: t => {
+    const deg = 118 - 66 * t;
+    return { foot: orbit([112, 96], 65.5, deg), toe: deg - 90, lean: 4 - 7 * t };
+  },
+  draw: () => ({ back: [post(156)], front: [] }),
+};
+
+const HIP_CIRCLES: SceneDef = {
+  poses: [STANDING],
+  arrow: [[152, 100], [180, 100]],
+  works: ['core', 'glutes'],
+  scale: 0.9,
+  cycle: { ms: 1800, reverse: true },
+  track: t => {
+    const x = -9 * Math.cos(Math.PI * t);
+    const hip: Vec2 = [112 + x, 98 + 2 * Math.sin(Math.PI * t)];
+    return { hip, lean: -1.2 * x, hand: add(hip, [3, -7]) };
+  },
+  draw: () => ({ back: [loop([112, 100], 30, 8)], front: [] }),
+};
+
+const ARM_CIRCLES: SceneDef = {
+  poses: [{ ...STANDING, hip: [124, 96], foot: [124, 162] }],
+  arrow: [[182, 76], [182, 30]],
+  works: ['shoulders'],
+  scale: 0.84,
+  cycle: { ms: 1500, reverse: true },
+  track: t => ({ hand: orbit([124, 50], 48, 50 - 180 * t) }),
+  draw: () => ({ back: [loop([124, 50], 48, 48)], front: [] }),
+};
+
+const SQUAT: SceneDef = {
+  poses: [
+    { hip: [112, 96], lean: 2, hand: [120, 95], foot: [112, 162] },
+    { hip: [88, 130], lean: 34, hand: [160, 86], foot: [112, 162] },
+  ],
+  arrow: [[172, 84], [172, 122]],
+  works: ['quads', 'glutes'],
+  scale: 0.9,
+  draw: nothing,
+};
+
+const ANKLE_CIRCLES: SceneDef = {
+  poses: [
+    { hip: [112, 96], hand: [152, 74], foot: [134, 144], foot2: [112, 162], toe: -32 },
+    { hip: [112, 96], hand: [152, 74], foot: [134, 144], foot2: [112, 162], toe: 42 },
+  ],
+  arrow: [[170, 132], [170, 156]],
+  works: ['calves'],
+  scale: 0.9,
+  draw: () => ({ back: [post(156)], front: [] }),
+};
+
+const QUAD_STRETCH: SceneDef = {
+  poses: [{ hip: [116, 96], lean: 1, hand: [97, 94], hand2: [152, 76], foot: [100, 99], foot2: [116, 162], toe: 172 }],
+  hold: true,
+  works: ['quads'],
+  scale: 0.9,
+  draw: () => ({ back: [post(158)], front: [] }),
+};
+
+const SEATED_HAMSTRING: SceneDef = {
+  poses: [{ hip: [84, 119], lean: 36, hand: [134, 124], foot: [138, 157], foot2: [104, 162], toe: -62, toe2: 0 }],
+  hold: true,
+  works: ['hamstrings'],
+  draw: () => ({ back: [frame([68, 136], [68, G - 2], 7), ...cushion([50, 134], [96, 134], 12, [0, -1])], front: [] }),
+};
+
+const STANDING_HAMSTRING: SceneDef = {
+  poses: [{ hip: [92, 97], lean: 38, hand: [128, 107], foot: [140, 141], foot2: [92, 162], toe: -58, toe2: 0 }],
+  hold: true,
+  works: ['hamstrings'],
+  draw: () => ({ back: [box(126, 149, 46, 19, 'art-pad-fill', 3)], front: [] }),
+};
+
+const DOORWAY_CHEST: SceneDef = {
+  poses: [{ hip: [124, 99], lean: 6, hand: [105, 34], foot: [146, 162], foot2: [104, 159], arm: -1, toe2: 16 }],
+  hold: true,
+  works: ['chest'],
+  scale: 0.9,
+  draw: () => ({ back: [frame([103, 6], [103, G - 2], 9)], front: [] }),
+};
+
+const FIGURE_FOUR: SceneDef = {
+  poses: [{ hip: [120, 151], sh: [74, 154], head: [56, 153], hand: [116, 131], foot: [136, 122], foot2: [166, 126], leg: 1, leg2: -1, toe: -30, toe2: -70 }],
+  hold: true,
+  works: ['glutes', 'hamstrings'],
+  draw: () => ({ back: [pad([30, 165], [204, 165], 6)], front: [] }),
+};
+
+const CALF_STRETCH: SceneDef = {
+  poses: [{ hip: [116, 104], lean: 16, hand: [169, 72], foot: [84, 162], foot2: [138, 162], toe2: 0 }],
+  hold: true,
+  works: ['calves'],
+  scale: 0.9,
+  draw: () => ({ back: [frame([178, 8], [178, G - 2], 9)], front: [] }),
+};
+
+const HIP_FLEXOR: SceneDef = {
+  poses: [{ hip: [120, 122], lean: 0, hand: [148, 115], foot: [76, 155], foot2: [152, 157], toe: 170, toe2: 0 }],
+  hold: true,
+  works: ['hips'],
+  draw: () => ({ back: [pad([56, 165], [184, 165], 6)], front: [] }),
+};
+
+const SHOULDER_ROLLS: SceneDef = {
+  poses: [{ ...STANDING, head: [112, 32] }],
+  arrow: [[142, 66], [142, 40]],
+  works: ['shoulders'],
+  scale: 0.9,
+  cycle: { ms: 1700, reverse: true },
+  track: t => {
+    const sh: Vec2 = [112 + 5 * Math.sin(Math.PI * t), 49 + 5 * Math.cos(Math.PI * t)];
+    return { sh, hand: add(sh, [5, 46]) };
+  },
+  draw: nothing,
+};
+
+const PULL_APART: FrontScene = {
+  works: ['shoulders'],
+  scale: 0.9,
+  arrow: [[166, 32], [196, 32]],
+  front: t => {
+    const out = Math.sin(rad(8 + 82 * t));
+    const near = Math.cos(rad(8 + 82 * t));
+    const arm = (side: -1 | 1): [Vec2, Vec2] => {
+      const el: Vec2 = [120 + side * (FRONT.shoulder + 25 * out), 53 + 7 * near];
+      return [el, add(el, [side * (24 * out - 5 * near), -near])];
+    };
+    return { hip: [120, 96], arms: [arm(-1), arm(1)] };
+  },
+  held: (p, t) => [ln(p.arms[0][1], p.arms[1][1], 'art-band', 4 - 1.5 * t)],
+};
+
+const SIDE_REACH: FrontScene = {
+  hold: true,
+  works: ['sides'],
+  scale: 0.9,
+  front: () => ({ hip: [112, 96], lean: 18, arms: [[[117, 26], [139, 13]], [[151, 78], [127, 90]]] }),
+};
+
+const CROSS_BODY: FrontScene = {
+  hold: true,
+  works: ['shoulders'],
+  scale: 0.9,
+  front: () => ({ hip: [120, 96], arms: [[[131, 59], [154, 55]], [[147, 74], [127, 60]]], leftOnly: true }),
+};
+
+const SCENES: Record<string, SceneDef | FrontScene> = {
   'leg-press': {
     poses: [
       { hip: [126, 114], lean: -24, hand: [130, 114], foot: [164, 104], toe: -78 },
@@ -1188,264 +1501,45 @@ const SCENES: Record<string, SceneDef> = {
 
   /* ---------- Warm-up and stretch steps ---------- */
 
-  'gp-cardio': {
-    poses: [
-      { hip: [110, 96], lean: 6, hand: [146, 86], hand2: [92, 102], foot: [132, 156], foot2: [88, 156], leg2: -1, arm: 1, arm2: 1 },
-      { hip: [110, 94], lean: 6, hand: [146, 86], hand2: [126, 96], foot: [90, 156], foot2: [134, 154], leg2: -1, arm: 1, arm2: 1 },
-    ],
-    arrow: [[70, 148], [44, 148]],
-    draw: () => ({ back: [box(44, 160, 152, 7, 'art-pad-fill', 3), frame([168, 72], [156, 162], 6), frame([142, 82], [170, 72], 6)], front: [] }),
-  },
-  'gp-legs': {
-    poses: [
-      { hip: [112, 98], lean: 2, hand: [152, 88], foot: [76, 146], foot2: [114, 160], leg: 1, leg2: -1, arm: 1, toe: 40 },
-      { hip: [112, 98], lean: -2, hand: [152, 88], foot: [148, 128], foot2: [114, 160], leg: -1, leg2: -1, arm: 1, toe: -45 },
-    ],
-    arrow: [[78, 132], [144, 114]],
-    draw: () => ({ back: [frame([156, 36], [156, G - 2], 7)], front: [] }),
-  },
-  'cp-legs': {
-    poses: [
-      { hip: [112, 98], lean: 2, hand: [152, 88], foot: [76, 146], foot2: [114, 160], leg: 1, leg2: -1, arm: 1, toe: 40 },
-      { hip: [112, 98], lean: -2, hand: [152, 88], foot: [148, 128], foot2: [114, 160], leg: -1, leg2: -1, arm: 1, toe: -45 },
-    ],
-    arrow: [[78, 132], [144, 114]],
-    draw: () => ({ back: [frame([156, 36], [156, G - 2], 7)], front: [] }),
-  },
-  'gp-hips': {
-    poses: [
-      { hip: [98, 100], lean: 10, hand: [100, 98], foot: [112, 160], foot2: [96, 160], arm: -1 },
-      { hip: [122, 100], lean: -8, hand: [120, 98], foot: [112, 160], foot2: [96, 160], arm: -1 },
-    ],
-    arrow: [[76, 98], [144, 98]],
-    draw: () => ({ back: [], front: [] }),
-  },
-  'gp-arms': {
-    poses: [
-      { hip: [112, 100], lean: 0, hand: [148, 36], hand2: [98, 118], foot: [116, 160], foot2: [100, 160], arm: 1 },
-      { hip: [112, 100], lean: 0, hand: [76, 92], hand2: [98, 118], foot: [116, 160], foot2: [100, 160], arm: -1 },
-    ],
-    arrow: [[154, 46], [154, 92]],
-    draw: () => ({ back: [], front: [] }),
-  },
-  'gp-squat': {
-    poses: [
-      { hip: [108, 96], lean: 4, hand: [136, 86], foot: [116, 160], arm: 1 },
-      { hip: [84, 128], lean: 28, hand: [148, 92], foot: [116, 160], arm: 1 },
-    ],
-    arrow: [[164, 84], [164, 122]],
-    draw: () => ({ back: [], front: [] }),
-  },
-  'cp-ankle': {
-    poses: [
-      { hip: [108, 98], lean: 0, hand: [152, 88], foot: [136, 142], foot2: [108, 160], arm: 1, toe: -45 },
-      { hip: [108, 98], lean: 0, hand: [152, 88], foot: [136, 144], foot2: [108, 160], arm: 1, toe: 45 },
-    ],
-    arrow: [[152, 132], [152, 154]],
-    draw: () => ({ back: [frame([156, 36], [156, G - 2], 7)], front: [] }),
-  },
-  'gs-walk': {
-    poses: [
-      { hip: [112, 98], lean: 4, hand: [134, 102], hand2: [92, 106], foot: [134, 160], foot2: [90, 160], leg2: -1, arm: 1, arm2: -1 },
-      { hip: [112, 96], lean: 4, hand: [94, 106], hand2: [132, 102], foot: [90, 160], foot2: [134, 160], leg2: -1, arm: -1, arm2: 1 },
-    ],
-    arrow: [[150, 62], [180, 62]],
-    draw: () => ({ back: [], front: [] }),
-  },
-  'cp-easy': {
-    poses: [
-      { hip: [112, 98], lean: 4, hand: [134, 102], hand2: [92, 106], foot: [134, 160], foot2: [90, 160], leg2: -1, arm: 1, arm2: -1 },
-      { hip: [112, 96], lean: 4, hand: [94, 106], hand2: [132, 102], foot: [90, 160], foot2: [134, 160], leg2: -1, arm: -1, arm2: 1 },
-    ],
-    arrow: [[150, 62], [180, 62]],
-    draw: () => ({ back: [], front: [] }),
-  },
-  'cs-slow': {
-    poses: [
-      { hip: [112, 98], lean: 4, hand: [134, 102], hand2: [92, 106], foot: [134, 160], foot2: [90, 160], leg2: -1, arm: 1, arm2: -1 },
-      { hip: [112, 96], lean: 4, hand: [94, 106], hand2: [132, 102], foot: [90, 160], foot2: [134, 160], leg2: -1, arm: -1, arm2: 1 },
-    ],
-    arrow: [[150, 62], [180, 62]],
-    draw: () => ({ back: [], front: [] }),
-  },
-  'gs-quad': {
-    poses: [{ hip: [116, 98], lean: 2, hand: [88, 106], hand2: [162, 86], foot: [88, 108], foot2: [118, 160], leg: 1, leg2: -1, arm: -1, arm2: 1, toe: 100 }],
-    hold: true,
-    draw: () => ({ back: [frame([166, 28], [166, G - 2], 7)], front: [] }),
-  },
-  'cs-quad': {
-    poses: [{ hip: [116, 98], lean: 2, hand: [88, 106], hand2: [162, 86], foot: [88, 108], foot2: [118, 160], leg: 1, leg2: -1, arm: -1, arm2: 1, toe: 100 }],
-    hold: true,
-    draw: () => ({ back: [frame([166, 28], [166, G - 2], 7)], front: [] }),
-  },
-  'gs-ham': {
-    poses: [{ hip: [84, 120], lean: 36, hand: [134, 126], foot: [150, 158], foot2: [112, 160], leg: -1, leg2: -1, arm: 1, toe: -65 }],
-    hold: true,
-    draw: () => ({ back: [...seat(58, 98, 134, 76)], front: [] }),
-  },
-  'cs-ham': {
-    poses: [{ hip: [92, 102], lean: 36, hand: [122, 118], foot: [148, 146], foot2: [94, 160], leg: -1, leg2: -1, arm: 1, toe: -60 }],
-    hold: true,
-    draw: () => ({ back: [box(134, 152, 42, 16, 'art-pad-fill', 3)], front: [] }),
-  },
-  'gs-chest': {
-    poses: [{ hip: [122, 98], lean: 6, hand: [104, 52], hand2: [134, 116], foot: [144, 160], foot2: [98, 160], leg2: -1, arm: 1, arm2: 1 }],
-    hold: true,
-    draw: () => ({ back: [frame([106, 16], [106, G - 2], 8), frame([92, 16], [120, 16], 6)], front: [] }),
-  },
-  'gs-lat': {
-    poses: [{ hip: [114, 98], lean: -14, hand: [90, 26], hand2: [124, 112], foot: [122, 160], foot2: [100, 160], leg2: -1, arm: -1, arm2: 1 }],
-    hold: true,
-    draw: () => ({ back: [], front: [] }),
-  },
-  'gs-glute': {
-    poses: [{ hip: [114, 150], sh: [64, 154], head: [44, 154], hand: [122, 120], foot: [136, 110], foot2: [152, 156], leg: -1, leg2: -1, arm: -1, toe: -40 }],
-    hold: true,
-    draw: () => ({ back: [pad([24, 165], [204, 165], 6)], front: [] }),
-  },
-  'cs-calf': {
-    poses: [{ hip: [114, 102], lean: 22, hand: [168, 76], foot: [142, 160], foot2: [68, 160], leg: -1, leg2: 1, arm: 1, toe2: 0 }],
-    hold: true,
-    draw: () => ({ back: [frame([172, 24], [172, G - 2], 8)], front: [] }),
-  },
-  'cs-hip': {
-    poses: [{ hip: [118, 114], lean: 2, hand: [140, 118], foot: [156, 158], foot2: [70, 158], leg: -1, leg2: 1, arm: 1, toe2: 85 }],
-    hold: true,
-    draw: () => ({ back: [pad([46, 165], [190, 165], 6)], front: [] }),
-  },
-  'up-cardio': {
-    poses: [
-      { hip: [110, 96], lean: 6, hand: [146, 86], hand2: [92, 102], foot: [132, 156], foot2: [88, 156], leg2: -1, arm: 1, arm2: 1 },
-      { hip: [110, 94], lean: 6, hand: [146, 86], hand2: [126, 96], foot: [90, 156], foot2: [134, 154], leg2: -1, arm: 1, arm2: 1 },
-    ],
-    arrow: [[70, 148], [44, 148]],
-    draw: () => ({ back: [box(44, 160, 152, 7, 'art-pad-fill', 3), frame([168, 72], [156, 162], 6), frame([142, 82], [170, 72], 6)], front: [] }),
-  },
-  'lp-cardio': {
-    poses: [
-      { hip: [110, 96], lean: 6, hand: [146, 86], hand2: [92, 102], foot: [132, 156], foot2: [88, 156], leg2: -1, arm: 1, arm2: 1 },
-      { hip: [110, 94], lean: 6, hand: [146, 86], hand2: [126, 96], foot: [90, 156], foot2: [134, 154], leg2: -1, arm: 1, arm2: 1 },
-    ],
-    arrow: [[70, 148], [44, 148]],
-    draw: () => ({ back: [box(44, 160, 152, 7, 'art-pad-fill', 3), frame([168, 72], [156, 162], 6), frame([142, 82], [170, 72], 6)], front: [] }),
-  },
-  'up-arms': {
-    poses: [
-      { hip: [112, 100], lean: 0, hand: [148, 36], hand2: [98, 118], foot: [116, 160], foot2: [100, 160], arm: 1 },
-      { hip: [112, 100], lean: 0, hand: [76, 92], hand2: [98, 118], foot: [116, 160], foot2: [100, 160], arm: -1 },
-    ],
-    arrow: [[154, 46], [154, 92]],
-    draw: () => ({ back: [], front: [] }),
-  },
-  'up-rolls': {
-    poses: [
-      { hip: [112, 100], lean: 0, sh: [112, 66], hand: [116, 118], hand2: [104, 118], foot: [118, 160], foot2: [100, 160], arm: -1 },
-      { hip: [112, 100], lean: -4, sh: [108, 56], hand: [112, 108], hand2: [102, 110], foot: [118, 160], foot2: [100, 160], arm: -1 },
-    ],
-    arrow: [[134, 72], [134, 48]],
-    draw: () => ({ back: [], front: [] }),
-  },
-  'up-pull': {
-    poses: [
-      { hip: [112, 100], lean: 0, hand: [152, 68], hand2: [146, 72], foot: [118, 160], foot2: [100, 160], arm: 1 },
-      { hip: [112, 100], lean: -4, hand: [84, 72], hand2: [142, 72], foot: [118, 160], foot2: [100, 160], arm: -1 },
-    ],
-    arrow: [[148, 54], [90, 54]],
-    draw: () => ({ back: [], front: [] }),
-  },
-  'us-walk': {
-    poses: [
-      { hip: [112, 98], lean: 4, hand: [134, 102], hand2: [92, 106], foot: [134, 160], foot2: [90, 160], leg2: -1, arm: 1, arm2: -1 },
-      { hip: [112, 96], lean: 4, hand: [94, 106], hand2: [132, 102], foot: [90, 160], foot2: [134, 160], leg2: -1, arm: -1, arm2: 1 },
-    ],
-    arrow: [[150, 62], [180, 62]],
-    draw: () => ({ back: [], front: [] }),
-  },
-  'ls-walk': {
-    poses: [
-      { hip: [112, 98], lean: 4, hand: [134, 102], hand2: [92, 106], foot: [134, 160], foot2: [90, 160], leg2: -1, arm: 1, arm2: -1 },
-      { hip: [112, 96], lean: 4, hand: [94, 106], hand2: [132, 102], foot: [90, 160], foot2: [134, 160], leg2: -1, arm: -1, arm2: 1 },
-    ],
-    arrow: [[150, 62], [180, 62]],
-    draw: () => ({ back: [], front: [] }),
-  },
-  'us-chest': {
-    poses: [{ hip: [122, 98], lean: 6, hand: [104, 52], hand2: [134, 116], foot: [144, 160], foot2: [98, 160], leg2: -1, arm: 1, arm2: 1 }],
-    hold: true,
-    draw: () => ({ back: [frame([106, 16], [106, G - 2], 8), frame([92, 16], [120, 16], 6)], front: [] }),
-  },
-  'us-lat': {
-    poses: [{ hip: [114, 98], lean: -14, hand: [90, 26], hand2: [124, 112], foot: [122, 160], foot2: [100, 160], leg2: -1, arm: -1, arm2: 1 }],
-    hold: true,
-    draw: () => ({ back: [], front: [] }),
-  },
-  'us-shoulder': {
-    poses: [{ hip: [112, 100], lean: 0, hand: [92, 74], hand2: [132, 78], foot: [120, 160], foot2: [100, 160], arm: 1, arm2: 1 }],
-    hold: true,
-    draw: () => ({ back: [], front: [] }),
-  },
-  'us-calf': {
-    poses: [{ hip: [114, 102], lean: 22, hand: [168, 76], foot: [142, 160], foot2: [68, 160], leg: -1, leg2: 1, arm: 1, toe2: 0 }],
-    hold: true,
-    draw: () => ({ back: [frame([172, 24], [172, G - 2], 8)], front: [] }),
-  },
-  'ls-calf': {
-    poses: [{ hip: [114, 102], lean: 22, hand: [168, 76], foot: [142, 160], foot2: [68, 160], leg: -1, leg2: 1, arm: 1, toe2: 0 }],
-    hold: true,
-    draw: () => ({ back: [frame([172, 24], [172, G - 2], 8)], front: [] }),
-  },
-  'lp-ankle': {
-    poses: [
-      { hip: [108, 98], lean: 0, hand: [152, 88], foot: [136, 142], foot2: [108, 160], arm: 1, toe: -45 },
-      { hip: [108, 98], lean: 0, hand: [152, 88], foot: [136, 144], foot2: [108, 160], arm: 1, toe: 45 },
-    ],
-    arrow: [[152, 132], [152, 154]],
-    draw: () => ({ back: [frame([156, 36], [156, G - 2], 7)], front: [] }),
-  },
-  'lp-legs': {
-    poses: [
-      { hip: [112, 98], lean: 2, hand: [152, 88], foot: [76, 146], foot2: [114, 160], leg: 1, leg2: -1, arm: 1, toe: 40 },
-      { hip: [112, 98], lean: -2, hand: [152, 88], foot: [148, 128], foot2: [114, 160], leg: -1, leg2: -1, arm: 1, toe: -45 },
-    ],
-    arrow: [[78, 132], [144, 114]],
-    draw: () => ({ back: [frame([156, 36], [156, G - 2], 7)], front: [] }),
-  },
-  'lp-hips': {
-    poses: [
-      { hip: [98, 100], lean: 10, hand: [100, 98], foot: [112, 160], foot2: [96, 160], arm: -1 },
-      { hip: [122, 100], lean: -8, hand: [120, 98], foot: [112, 160], foot2: [96, 160], arm: -1 },
-    ],
-    arrow: [[76, 98], [144, 98]],
-    draw: () => ({ back: [], front: [] }),
-  },
-  'lp-squat': {
-    poses: [
-      { hip: [108, 96], lean: 4, hand: [136, 86], foot: [116, 160], arm: 1 },
-      { hip: [84, 128], lean: 28, hand: [148, 92], foot: [116, 160], arm: 1 },
-    ],
-    arrow: [[164, 84], [164, 122]],
-    draw: () => ({ back: [], front: [] }),
-  },
-  'ls-quad': {
-    poses: [{ hip: [116, 98], lean: 2, hand: [88, 106], hand2: [162, 86], foot: [88, 108], foot2: [118, 160], leg: 1, leg2: -1, arm: -1, arm2: 1, toe: 100 }],
-    hold: true,
-    draw: () => ({ back: [frame([166, 28], [166, G - 2], 7)], front: [] }),
-  },
-  'ls-ham': {
-    poses: [{ hip: [84, 120], lean: 36, hand: [134, 126], foot: [150, 158], foot2: [112, 160], leg: -1, leg2: -1, arm: 1, toe: -65 }],
-    hold: true,
-    draw: () => ({ back: [...seat(58, 98, 134, 76)], front: [] }),
-  },
-  'ls-hip': {
-    poses: [{ hip: [118, 114], lean: 2, hand: [140, 118], foot: [156, 158], foot2: [70, 158], leg: -1, leg2: 1, arm: 1, toe2: 85 }],
-    hold: true,
-    draw: () => ({ back: [pad([46, 165], [190, 165], 6)], front: [] }),
-  },
-  'ls-glute': {
-    poses: [{ hip: [114, 150], sh: [64, 154], head: [44, 154], hand: [122, 120], foot: [136, 110], foot2: [152, 156], leg: -1, leg2: -1, arm: -1, toe: -40 }],
-    hold: true,
-    draw: () => ({ back: [pad([24, 165], [204, 165], 6)], front: [] }),
-  },
+  'gp-cardio': TREADMILL,
+  'gp-legs': LEG_SWINGS,
+  'gp-hips': HIP_CIRCLES,
+  'gp-arms': ARM_CIRCLES,
+  'gp-squat': SQUAT,
+  'gs-walk': WALK,
+  'gs-quad': QUAD_STRETCH,
+  'gs-ham': SEATED_HAMSTRING,
+  'gs-chest': DOORWAY_CHEST,
+  'gs-lat': SIDE_REACH,
+  'gs-glute': FIGURE_FOUR,
+  'up-cardio': TREADMILL,
+  'up-arms': ARM_CIRCLES,
+  'up-rolls': SHOULDER_ROLLS,
+  'up-pull': PULL_APART,
+  'us-walk': WALK,
+  'us-chest': DOORWAY_CHEST,
+  'us-lat': SIDE_REACH,
+  'us-shoulder': CROSS_BODY,
+  'us-calf': CALF_STRETCH,
+  'lp-cardio': TREADMILL,
+  'lp-ankle': ANKLE_CIRCLES,
+  'lp-legs': LEG_SWINGS,
+  'lp-hips': HIP_CIRCLES,
+  'lp-squat': SQUAT,
+  'ls-walk': WALK,
+  'ls-calf': CALF_STRETCH,
+  'ls-quad': QUAD_STRETCH,
+  'ls-ham': SEATED_HAMSTRING,
+  'ls-hip': HIP_FLEXOR,
+  'ls-glute': FIGURE_FOUR,
+  'cp-ankle': ANKLE_CIRCLES,
+  'cp-legs': LEG_SWINGS,
+  'cp-easy': WALK,
+  'cs-slow': WALK,
+  'cs-calf': CALF_STRETCH,
+  'cs-quad': QUAD_STRETCH,
+  'cs-ham': STANDING_HAMSTRING,
+  'cs-hip': HIP_FLEXOR,
 
   /* ---------- Custom exercise placeholders ---------- */
 
@@ -1493,20 +1587,16 @@ function mixPose(a: PoseInput, b: PoseInput, t: number): PoseInput {
   return out;
 }
 
-export function panelSpecs(
-  id: string,
-  t: number,
-  { kind, label, showArrow }: { kind?: string; label?: string; showArrow?: boolean } = {},
-): SvgSpec[] {
-  const scene = sceneFor(id, kind);
-  if (!scene) return [];
+function frontSpecs(scene: FrontScene, t: number, effort: number): SvgSpec[] {
+  const p = scene.front(t);
+  return frontFigure(p, scene.works, effort, scene.held?.(p, t) ?? []);
+}
+
+function sideSpecs(scene: SceneDef, t: number, effort: number): SvgSpec[] {
   const [first, last = first] = scene.poses;
   const p = solve({ ...mixPose(first, last, t), ...scene.track?.(t) });
   const { back, front } = scene.draw(p, t);
-  const effort = scene.hold ? 1 : t;
-  const items: SvgSpec[] = [
-    box(0, 0, 240, 180, 'art-bg', 12),
-    ln([8, G], [232, G], 'art-floor', 1.5),
+  return [
     ...back,
     ...(scene.works ? [...detailedFigure(p), ...muscleGlow(p, scene.works, effort, 'torso')] : figure(p)),
     ...front,
@@ -1515,6 +1605,17 @@ export function panelSpecs(
       : arm(p)),
     ...(scene.extra ? scene.extra(p) : []),
   ];
+}
+
+export function panelSpecs(
+  id: string,
+  t: number,
+  { kind, label, showArrow }: { kind?: string; label?: string; showArrow?: boolean } = {},
+): SvgSpec[] {
+  const scene = sceneFor(id, kind);
+  if (!scene) return [];
+  const effort = scene.hold || scene.cycle ? 1 : t;
+  const items = 'front' in scene ? frontSpecs(scene, t, effort) : sideSpecs(scene, t, effort);
   if (showArrow && scene.arrow) {
     const [a, b] = scene.arrow;
     const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
@@ -1524,13 +1625,17 @@ export function panelSpecs(
       spec('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: 'art-arrow' }),
     );
   }
-  if (label) {
-    items.push(spec('text', { x: 12, y: 20, class: 'art-label' }, label));
-  }
-  return items;
+  const k = scene.scale;
+  const size: SvgAttrs = k ? { transform: `translate(${r2(120 * (1 - k))} ${r2(G * (1 - k))}) scale(${k})` } : {};
+  return [
+    box(0, 0, 240, 180, 'art-bg', 12),
+    ln([8, G], [232, G], 'art-floor', 1.5),
+    ...items.map(item => ({ ...item, attrs: { ...item.attrs, ...size } })),
+    ...(label ? [spec('text', { x: 12, y: 20, class: 'art-label' }, label)] : []),
+  ];
 }
 
-const sceneFor = (id: string, kind?: string): SceneDef | null =>
+const sceneFor = (id: string, kind?: string): SceneDef | FrontScene | null =>
   SCENES[id] || (/^custom-/.test(id) ? SCENES[`custom-${kind || 'reps'}`] || SCENES['custom-reps'] : null);
 
 export const hasArt = (id: string, kind?: string): boolean => Boolean(sceneFor(id, kind));
@@ -1705,6 +1810,13 @@ export function momentOf(id: string, ms: number): { t: number; label: string } {
   const out = LOWER_FIRST.has(id) ? SLOW : FAST;
   const back = LOWER_FIRST.has(id) ? FAST : SLOW;
   const [go, ret] = CUES[id] || ['Move', 'Return'];
+  const cycle = SCENES[id]?.cycle;
+  if (cycle) {
+    const turn = ms / cycle.ms;
+    const first = turn % 4 < 2;
+    const t = (turn % 1) * 2;
+    return { t: first || !cycle.reverse ? t : 2 - t, label: first ? go : ret };
+  }
   const m = ms % (out + PAUSE + back + RESET);
   if (m < out) return { t: ease(m / out), label: go };
   if (m < out + PAUSE) return { t: 1, label: 'Pause' };

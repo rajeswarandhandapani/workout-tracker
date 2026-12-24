@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_REMINDER, activeGymSplitFor, addDays, cleanSettings, daysSinceLastGym, effectiveModeFor, effectivePlanFor, exerciseHistory, isEmptyDay, lastCardio, lastPerformance, makeBackup, makeCalendar, mondayOf, moderateMinutes, nextMonday, parseBackup, planDone, programRows, programTotals, programWeek, quarterOfWeek, quarterRows, readyToIncrease, reminderDue, reminderFor, routineIdsForSplit, scheduledModeFor, setCountFor, setsDone, statusOf, weekCardioGoal, weekSummary, withSplitRoutine, dayExerciseIds, suggestNext, yearMonthRows, yearQuarter, yearRows, yearWeekNumber, programRows2026, weekDates, weekdayOf } from '../src/app/domain/logic.ts';
 import { ALL_FAMILIES, BLOCKS_2027, CARDIO_RAMP_2027, CONSISTENCY_TARGET, DAY_MODES, EXTRA_FAMILIES, GYM_SPLITS, HOLIDAY_CARDIO_GOAL, HOLIDAY_WEEKS_2027, MISSED_DAY_NOTES, PLAN_2027_START, PROGRESSION_NOTES, SCHEDULE_2027, SPLIT_EXERCISES, WORKOUT_MODES, YEAR_WEEKS, blockOfDate, cardioGoalForWeek, consistencyGoal, is2027Plan, lookupMove, customMove, MAX_SETS, EXERCISES, MOVES, ROUTINES, STEP_IDS, TOTAL_SETS, alternatesOf, familyMembers, gifUrl, homeMoveFor, moveById, plannedSetsFor, sameFamily, scheduleForDate, target, videoUrl } from '../src/app/domain/plan.ts';
-import { hasAnimation, hasArt } from '../src/app/domain/art.ts';
+import { hasAnimation, hasArt, momentOf, panelSpecs } from '../src/app/domain/art.ts';
 import {
   SETTINGS_CHUNK_ID,
   buildWorkoutChunks,
@@ -504,6 +504,26 @@ test('every built-in exercise and non-watch routine step has art and every non-p
   assert.deepEqual(noArt, []);
   const noAnim = MOVES.filter(m => m.id !== 'plank' && !hasAnimation(m.id)).map(m => m.id);
   assert.deepEqual(noAnim, []);
+});
+
+test('every warm-up and stretch step draws the detailed figure with valid numbers', () => {
+  for (const step of Object.values(ROUTINES).flatMap(r => r.steps.filter(s => !s.watch))) {
+    for (const t of [0, 0.3, 0.5, 1, 1.5, 2]) {
+      const specs = panelSpecs(step.id, t);
+      assert.ok(specs.some(s => s.attrs.class === 'art-skin'), `${step.id} uses the detailed figure`);
+      assert.doesNotMatch(JSON.stringify(specs), /NaN|undefined|null/, `${step.id} at ${t}`);
+    }
+  }
+});
+
+test('repeating drawings loop without a jump, and circles change direction', () => {
+  for (const id of ['gs-walk', 'gp-cardio', 'gp-arms', 'gp-hips', 'up-rolls']) {
+    assert.deepEqual(panelSpecs(id, 0), panelSpecs(id, 2), `${id} ends where it starts`);
+  }
+  assert.ok(momentOf('gp-arms', 150).t < momentOf('gp-arms', 300).t);
+  assert.ok(momentOf('gp-arms', 3150).t > momentOf('gp-arms', 3300).t);
+  assert.equal(momentOf('gp-arms', 150).label, 'Circle arms forward');
+  assert.equal(momentOf('gp-arms', 3150).label, 'Circle arms back');
 });
 
 test('sync-merge.ts: chunks days monthly and merges multi-device edits, tombstones, settings, and theme', () => {
