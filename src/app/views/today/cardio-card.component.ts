@@ -45,7 +45,7 @@ import { revealPart } from './reveal-part';
             <span class="part-title">Log more cardio</span>
           } @else {
             <h3 class="part-title">{{ cardioTitle(activityType()) }}</h3>
-            <span class="tile-value">{{ plan().minutes ?? 20 }}<small> min</small></span>
+            <span class="part-value">{{ plan().minutes ?? 20 }}<small> min</small></span>
           }
         </summary>
         <div class="cardio-form">

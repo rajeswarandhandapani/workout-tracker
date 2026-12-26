@@ -30,6 +30,7 @@ const stamp = (seconds: number): string =>
       #detailsRef
       class="routine workout-part"
       [attr.data-routine]="routineKey()"
+      [open]="doneCount() < routine().steps.length"
     >
       <summary>
         <h3 class="part-title">{{ title() }}</h3>
@@ -131,8 +132,8 @@ export class RoutineCardComponent {
       const total = this.routine().steps.length;
       const el = this.detailsRef()?.nativeElement;
       const justFinished = this.prevDone !== -1 && done === total && this.prevDone < total;
-      // Another day starts folded, and a finished list folds itself away.
-      if (el && (justFinished || (prevDate && prevDate !== date))) el.open = false;
+      // Open until every step is ticked, then it folds itself away. Another day starts afresh.
+      if (el && (justFinished || (prevDate && prevDate !== date))) el.open = done < total;
       this.prevDone = done;
       prevDate = date;
     });

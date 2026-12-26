@@ -179,43 +179,32 @@ import { RoutineCardComponent } from './routine-card.component';
             @if (isPlanDone()) {
               <span class="badge badge-success font-semibold" data-testid="plan-done-badge">Done</span>
             }
-            <button
-              type="button"
-              class="text-btn"
-              aria-controls="mode-switcher"
-              aria-label="Change workout type"
-              [attr.aria-expanded]="'' + modeOpen()"
-              (click)="modeOpen.set(!modeOpen())"
-            >Change</button>
           </div>
 
-          @if (modeOpen()) {
-            <div
-              id="mode-switcher"
-              class="mode-switcher"
-              role="group"
-              aria-label="Workout type for this day"
-              data-testid="mode-switcher"
-            >
-              @for (m of workoutModes; track m.id) {
-                <button
-                  type="button"
-                  class="mode-pill"
-                  [class.mode-cardio]="m.kind === 'cardio'"
-                  [class.mode-gym]="m.kind === 'gym'"
-                  [attr.data-mode]="m.id"
-                  [attr.aria-pressed]="'' + (activeMode() === m.id && !day().rest)"
-                  [attr.aria-label]="m.label + (m.id === scheduledMode() ? ' (scheduled)' : '')"
-                  (click)="selectMode(m.id)"
-                >
-                  <span class="mode-pill-label">{{ m.shortLabel }}</span>
-                  @if (m.id === scheduledMode() && activeMode() !== m.id) {
-                    <span class="mode-dot" aria-hidden="true"></span>
-                  }
-                </button>
-              }
-            </div>
-          }
+          <div
+            class="mode-switcher"
+            role="group"
+            aria-label="Workout type for this day"
+            data-testid="mode-switcher"
+          >
+            @for (m of workoutModes; track m.id) {
+              <button
+                type="button"
+                class="mode-pill"
+                [class.mode-cardio]="m.kind === 'cardio'"
+                [class.mode-gym]="m.kind === 'gym'"
+                [attr.data-mode]="m.id"
+                [attr.aria-pressed]="'' + (activeMode() === m.id && !day().rest)"
+                [attr.aria-label]="m.label + (m.id === scheduledMode() ? ' (scheduled)' : '')"
+                (click)="selectMode(m.id)"
+              >
+                <span class="mode-pill-label">{{ m.label }}</span>
+                @if (m.id === scheduledMode() && activeMode() !== m.id) {
+                  <span class="mode-dot" aria-hidden="true"></span>
+                }
+              </button>
+            }
+          </div>
 
           @if (showGym()) {
             <!-- Before the first set this is only read out, to keep the card short. -->
@@ -268,14 +257,18 @@ import { RoutineCardComponent } from './routine-card.component';
         @if (plan().kind !== 'gym') {
           <h3 class="workout-part part-title extra-title" data-testid="gym-title">{{ gymSectionTitle() }}</h3>
         }
-        @for (slot of slots(); track slot.id) {
-          <wt-exercise-tile
-            [day]="day()"
-            [slot]="slot"
-            [next]="nextPart() === 'exercise' && gymDoneSets() > 0 && nextExercise()?.id === slot.id"
-            (open)="openExercise(slot.id)"
-          />
-        } @empty {
+        @if (slots().length) {
+          <div class="workout-part exercise-grid">
+            @for (slot of slots(); track slot.id) {
+              <wt-exercise-tile
+                [day]="day()"
+                [slot]="slot"
+                [next]="nextPart() === 'exercise' && gymDoneSets() > 0 && nextExercise()?.id === slot.id"
+                (open)="openExercise(slot.id)"
+              />
+            }
+          </div>
+        } @else {
           <p class="workout-part text-sm m-0 px-3.5 py-3">No exercises for this day. Add one below.</p>
         }
       </ng-template>
@@ -450,7 +443,6 @@ export class TodayPageComponent {
 
   readonly setupDate = signal(nextMonday(this.state.today()));
   readonly addPanelOpen = signal(false);
-  readonly modeOpen = signal(false);
   /** Start workout was pressed, so the button moves on to the first exercise. */
   private readonly warmUpOpened = signal(false);
   private readonly warmUpRef = viewChild<RoutineCardComponent>('warmUp');
@@ -734,7 +726,6 @@ export class TodayPageComponent {
     effect(() => {
       this.activeDate();
       this.openSlotId.set(null);
-      this.modeOpen.set(false);
       this.addPanelOpen.set(false);
       this.warmUpOpened.set(false);
     });
@@ -899,7 +890,6 @@ export class TodayPageComponent {
 
   async selectMode(mode: DayMode): Promise<void> {
     const d = this.day();
-    this.modeOpen.set(false);
     if (this.activeMode() === mode && !d.rest) return;
     const prevMode = d.mode;
     const prevRest = d.rest;

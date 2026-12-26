@@ -34,18 +34,13 @@ const unfold = async (page, selector) => {
   if (!(await box.evaluate(e => e.open))) await box.locator('summary').click();
 };
 const CARDIO = '[data-testid="cardio-part"] details';
-const changeBtn = page => page.getByRole('button', { name: 'Change workout type' });
 const modeBtn = (page, mode) => page.locator(`[data-testid="mode-switcher"] [data-mode="${mode}"]`);
 const setMode = async (page, mode) => {
-  await changeBtn(page).click();
   await modeBtn(page, mode).click();
-  await testId(page, 'mode-switcher').waitFor({ state: 'detached' });
+  await page.locator(`[data-testid="mode-switcher"] [data-mode="${mode}"][aria-pressed="true"]`).waitFor();
 };
-const checkMode = async (page, mode) => {
-  await changeBtn(page).click();
+const checkMode = async (page, mode) =>
   assert.equal(await modeBtn(page, mode).getAttribute('aria-pressed'), 'true', `${mode} is the chosen type`);
-  await changeBtn(page).click();
-};
 const testId = (page, id) => page.locator(`[data-testid="${id}"]`);
 
 async function waitText(loc, expected) {
@@ -180,7 +175,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await page.locator('input[type=date]').fill('2026-11-09');
   await page.getByRole('button', { name: 'Start the plan' }).click();
 
-  // Wednesday is a gym day in week 1 with all six exercises rendered as rows.
+  // Wednesday is a gym day in week 1 with all six exercises rendered as square tiles.
   await page.getByRole('heading', { name: 'Today, Nov 11' }).waitFor();
   assert.ok(await page.getByText('Week 1 of 12').isVisible());
   assert.equal(await page.locator('.exercise-tile').count(), 6);
@@ -189,8 +184,8 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
     ['chest-press', 'leg-press', 'lat-pulldown', 'leg-curl', 'seated-row', 'plank'],
   );
   assert.equal(await page.locator('.exercise-tile .tile-art svg').count(), 6);
-  await waitText(tile(page, 'leg-press').locator('[data-testid="tile-plan"]'), '2 × 10–12 reps');
-  assert.ok(await tile(page, 'leg-press').getByText('First time').isVisible(), 'no weight to show yet');
+  await waitText(tile(page, 'leg-press').locator('[data-testid="tile-plan"]'), '2 × 10–12');
+  await waitText(tile(page, 'leg-press').locator('[data-testid="tile-progress"]'), '0/2');
   await waitText(testId(page, 'set-count'), '0 of 12 sets');
   assert.ok(await page.getByRole('button', { name: 'Next day' }).isDisabled(), 'future days cannot be logged');
   await noOverflow(page, 'Today');
@@ -357,7 +352,8 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   assert.ok(await exercise(page, 'leg-press').evaluate(e => e.classList.contains('complete')));
   await closeExercise(page);
   assert.ok(await tile(page, 'leg-press').evaluate(e => e.classList.contains('complete')));
-  await waitText(tile(page, 'leg-press').locator('[data-testid="tile-progress"]'), '2 sets at 60 lb');
+  await waitText(tile(page, 'leg-press').locator('[data-testid="tile-progress"]'), '✓ 2/2');
+  await waitText(tile(page, 'leg-press').locator('[data-testid="tile-badge"]'), '60 lb');
   assert.ok(await testId(page, 'rate-effort-hint').isVisible());
 
   // Plank can swap within Core stability (including rep-based moves like Dead bug) and swap back.
@@ -382,7 +378,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await waitText(testId(page, 'set-count'), '3 of 12 sets');
   await closeExercise(page);
   assert.ok(await tile(page, 'plank').evaluate(e => e.classList.contains('in-progress')));
-  await waitText(tile(page, 'plank').locator('[data-testid="tile-progress"]'), '1 of 2 sets done');
+  await waitText(tile(page, 'plank').locator('[data-testid="tile-progress"]'), '1/2');
 
   // Machine taken: swap to an alternate, which starts with an empty weight.
   await openExercise(page, 'seated-row');
@@ -452,7 +448,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await page.locator('#toast', { hasText: 'Untick the last set' }).waitFor();
   assert.equal(await setRows('chest-press').count(), 3, 'a ticked set is not removed');
   await closeExercise(page);
-  await waitText(tile(page, 'chest-press').locator('[data-testid="tile-progress"]'), '3 sets at 40 lb, felt good');
+  await waitText(tile(page, 'chest-press').locator('[data-testid="tile-progress"]'), '✓ 3/3');
 
   // An added set that isn't wanted can be taken away again.
   await openExercise(page, 'seated-row');
@@ -957,8 +953,8 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await y2027Page.locator('[data-routine="lower-post"]').waitFor();
   await setMode(y2027Page, 'upper-body');
   await y2027Page.locator('[data-routine="upper-pre"]').waitFor();
-  await waitText(tile(y2027Page, 'chest-press').locator('[data-testid="tile-plan"]'), '3 × 10–12 reps');
-  await waitText(tile(y2027Page, 'shoulder-press').locator('[data-testid="tile-plan"]'), '2 × 10–12 reps');
+  await waitText(tile(y2027Page, 'chest-press').locator('[data-testid="tile-plan"]'), '3 × 10–12');
+  await waitText(tile(y2027Page, 'shoulder-press').locator('[data-testid="tile-plan"]'), '2 × 10–12');
   assert.equal(await y2027Page.getByRole('spinbutton', { name: 'Minutes' }).count(), 0, 'the walk after the gym stays folded');
   await unfold(y2027Page, CARDIO);
   assert.equal(await y2027Page.getByRole('spinbutton', { name: 'Minutes' }).inputValue(), '10', 'post-gym walk prefills 10 min in January');
@@ -1042,7 +1038,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await fix.keyboard.press('Escape');
   await sheet.waitFor({ state: 'hidden' });
   await fix.reload();
-  await waitText(tile(fix, 'leg-press').locator('[data-testid="tile-plan"]'), '3 × 10–12 reps');
+  await waitText(tile(fix, 'leg-press').locator('[data-testid="tile-plan"]'), '3 × 10–12');
   await openExercise(fix, 'leg-press');
   assert.equal(await weight(fix, 'leg-press', 0).inputValue(), '175');
 
@@ -1085,7 +1081,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await fix.locator('wt-plan-page').waitFor();
   await fixCtx.close();
 
-  // Today on one screen: every exercise shows above the tabs, and one button walks through the workout.
+  // One button walks through the workout, from warm-up to cool-down.
   const flowCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   await setupMockCloudSync(flowCtx);
   const flow = await flowCtx.newPage();
@@ -1100,7 +1096,12 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   const boxOf = loc => loc.evaluate(e => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
   const tabsTop = (await boxOf(flow.locator('.tab-bar'))).top;
   assert.equal(await flow.locator('.exercise-tile').count(), 5);
-  assert.ok((await boxOf(flow.locator('.exercise-tile').last())).bottom <= tabsTop, 'all exercises fit above the tabs');
+  const shape = await flow.locator('.exercise-tile').first().evaluate(e => e.getBoundingClientRect().width / e.getBoundingClientRect().height);
+  assert.ok(Math.abs(shape - 1) < 0.02, `tiles are square, not ${shape}`);
+  assert.ok(await testId(flow, 'mode-switcher').isVisible(), 'workout types are always shown');
+  for (const key of ['lower-pre', 'lower-post']) {
+    assert.equal(await flow.locator(`[data-routine="${key}"]`).evaluate(e => e.open), true, `${key} starts open`);
+  }
   assert.equal(await flow.locator('.app-header').isVisible(), false);
   assert.deepEqual((await flow.locator('.tab-btn').allTextContents()).map(t => t.trim()), ['Today', 'Progress', 'Plan', 'Settings']);
   assert.equal((await flow.locator('.tab-btn[aria-current="page"]').textContent()).trim(), 'Today');
@@ -1153,6 +1154,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await next.click();
   for (const box of await flow.locator('[data-routine="lower-post"]').getByRole('checkbox').all()) await box.check();
   await next.waitFor({ state: 'detached' });
+  assert.equal(await flow.locator('[data-routine="lower-post"]').evaluate(e => e.open), false, 'a finished cool-down folds away');
   await waitText(testId(flow, 'plan-done-badge'), 'Done');
 
   // An earlier day goes straight to logging, and the Today tab comes back to today.
