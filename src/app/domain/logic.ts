@@ -777,3 +777,22 @@ export function parseBackup(text: string): { settings: Partial<WorkoutSettings>;
     .filter(d => !isEmptyDay(d));
   return { settings, days };
 }
+
+export type WorkoutPart = 'warm-up' | 'exercise' | 'cardio' | 'cool-down';
+
+/** What the main button on Today leads to, in workout order. Null once nothing is left. */
+export function nextWorkoutPart(p: {
+  /** Something is logged or the warm-up was opened, so the warm-up is not offered again. */
+  started: boolean;
+  hasWarmUp: boolean;
+  exerciseLeft: boolean;
+  cardioLeft: boolean;
+  coolDownLeft: boolean;
+  cardioFirst: boolean;
+}): WorkoutPart | null {
+  if (!p.started && p.hasWarmUp) return 'warm-up';
+  if (p.cardioFirst && p.cardioLeft) return 'cardio';
+  if (p.exerciseLeft) return 'exercise';
+  if (p.cardioLeft) return 'cardio';
+  return p.coolDownLeft ? 'cool-down' : null;
+}

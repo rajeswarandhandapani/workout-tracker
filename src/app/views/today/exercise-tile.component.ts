@@ -29,6 +29,7 @@ import { WorkoutStateService } from '../../services/workout-state.service';
       class="exercise-tile"
       [class.complete]="allDone()"
       [class.in-progress]="doneCount() > 0 && !allDone()"
+      [class.is-next]="next()"
       [attr.data-exercise]="slot().id"
       [attr.aria-label]="ariaLabel()"
       (click)="open.emit()"
@@ -65,7 +66,7 @@ import { WorkoutStateService } from '../../services/workout-state.service';
           }
         </div>
         @if (needsEffort()) {
-          <span class="text-[11px] font-medium text-primary leading-tight" data-testid="rate-effort-hint">Rate effort</span>
+          <span class="tile-rate" data-testid="rate-effort-hint">Rate effort</span>
         }
 
         <div class="tile-dots" aria-hidden="true">
@@ -82,6 +83,8 @@ export class ExerciseTileComponent {
 
   readonly day = input.required<WorkoutDay>();
   readonly slot = input.required<MoveDef>();
+  /** The exercise the main button leads to. */
+  readonly next = input(false);
   readonly open = output<void>();
 
   readonly activeMove = computed<MoveDef>(() => {

@@ -40,7 +40,7 @@ const KIND_SHORT: Record<string, string> = { gym: 'Gym', cardio: 'Cardio', rest:
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CloudSyncCardComponent],
   template: `
-    <h1 class="text-2xl font-bold tracking-tight">Data</h1>
+    <h1 class="text-2xl font-bold tracking-tight">Settings</h1>
 
     <kit-cloud-sync-card />
 
@@ -65,7 +65,7 @@ const KIND_SHORT: Record<string, string> = { gym: 'Gym', cardio: 'Cardio', rest:
 
     <section class="card bg-base-100 border border-base-300 shadow-xs">
       <div class="card-body p-4 gap-3">
-        <h2 class="text-base font-bold m-0">Settings</h2>
+        <h2 class="text-base font-bold m-0">Workout</h2>
 
         <label class="flex flex-col gap-1">
           <span class="text-xs opacity-75">Week 1 starts</span>
