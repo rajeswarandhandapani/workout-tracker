@@ -1108,6 +1108,9 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
     els.filter(e => e.getBoundingClientRect().height < 43.5).map(e => e.textContent.trim()));
   assert.deepEqual(small, [], 'every button is at least 44px tall');
 
+  const [pageColor, bodyColor] = await flow.evaluate(() => [document.documentElement, document.body].map(e => getComputedStyle(e).backgroundColor));
+  assert.equal(pageColor, bodyColor, 'short pages keep one background color');
+
   const next = testId(flow, 'next-step');
   await waitText(next, 'Start workout');
   await next.click();

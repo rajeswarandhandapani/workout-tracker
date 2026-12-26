@@ -774,6 +774,9 @@ kit-app-shell > .app-header { display: none; }
 wt-sync-notice:empty,
 router-outlet { display: none; }
 
+/* On a short page the area under the content keeps the page color. */
+html { background: var(--color-base-200); }
+
 .app-main { padding-top: calc(12px + env(safe-area-inset-top)); }
 
 body { padding-bottom: calc(var(--wt-tabs) + 24px); }
