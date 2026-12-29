@@ -73,7 +73,7 @@ import { RoutineCardComponent } from './routine-card.component';
   ],
   template: `
     @if (!state.settings().startDate) {
-      <h1 class="today-setup text-2xl font-bold tracking-tight">Start your 12 weeks</h1>
+      <h1 class="today-setup text-xl font-bold tracking-tight">Start your 12 weeks</h1>
 
       <section class="card bg-base-100 border border-base-300 shadow-xs">
         <div class="card-body p-4 gap-3">

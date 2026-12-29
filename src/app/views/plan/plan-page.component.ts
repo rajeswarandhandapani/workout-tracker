@@ -44,7 +44,7 @@ const SHORT_WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MuscleMapComponent],
   template: `
-    <h1 class="text-2xl font-bold tracking-tight">2027 workout plan</h1>
+    <h1 class="text-xl font-bold tracking-tight">2027 workout plan</h1>
 
     <nav class="flex flex-wrap gap-1.5" aria-label="Plan sections">
       @for (j of jumps; track j.id) {

@@ -1144,10 +1144,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   assert.ok(besides[1] > besides[0] && besides[1] === besides[2], `side column: ${besides}`);
   await flow.setViewportSize({ width: 390, height: 844 });
 
-  // The font comes with the app and is stored for offline use.
-  assert.ok(await flow.evaluate(() => [...document.fonts].some(f => f.family.includes('Anek Latin') && f.status === 'loaded')), 'the bundled font is used');
-  const stored = Object.keys(JSON.parse(fs.readFileSync(path.join(DIST_ROOT, 'ngsw.json'), 'utf8')).hashTable);
-  assert.equal(stored.filter(f => f.endsWith('.woff2')).length, 3, 'all three font files are stored offline');
+  assert.match(await flow.evaluate(() => getComputedStyle(document.body).fontFamily), /^system-ui/, 'the device font is used');
 
   assert.equal(await flow.locator('.exercise-tile.is-next').getAttribute('data-exercise'), 'leg-curl');
   await waitText(testId(flow, 'set-count'), '3 of 13 sets');
