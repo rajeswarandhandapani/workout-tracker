@@ -283,26 +283,6 @@ wt-day-cell {
   font-variant-numeric: tabular-nums;
 }
 
-.main-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: 50px;
-  padding: 8px 12px;
-  border: 0;
-  border-radius: .5rem;
-  background: var(--wt-act);
-  color: var(--color-base-100);
-  font-size: 1.06rem;
-  font-weight: 700;
-  line-height: 1.2;
-  text-align: center;
-  cursor: pointer;
-}
-
-.main-btn:active { filter: brightness(.94); }
-
 .text-btn {
   flex: none;
   min-height: 44px;
@@ -316,7 +296,6 @@ wt-day-cell {
   cursor: pointer;
 }
 
-.main-btn:focus-visible,
 .text-btn:focus-visible,
 .day-arrow:focus-visible {
   outline: 2px solid var(--wt-act);
@@ -347,7 +326,6 @@ wt-day-cell {
 .workout-part summary {
   list-style: none;
   cursor: pointer;
-  scroll-margin-top: 12px;
 }
 
 .workout-part summary::-webkit-details-marker { display: none; }
@@ -376,8 +354,6 @@ details.workout-part[open] > summary::after {
   outline-offset: -3px;
   border-radius: .5rem;
 }
-
-details.workout-part { scroll-margin-top: calc(12px + env(safe-area-inset-top)); }
 
 .workout-part .cardio-entry + details,
 .cardio-entry + .cardio-entry {
@@ -625,7 +601,7 @@ details.workout-part { scroll-margin-top: calc(12px + env(safe-area-inset-top));
   }
 }
 
-/* The planned minutes on the folded walk */
+/* The planned minutes on the walk */
 .part-value {
   flex: none;
   font-size: 1.38rem;

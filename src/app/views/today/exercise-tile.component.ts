@@ -83,7 +83,7 @@ export class ExerciseTileComponent {
 
   readonly day = input.required<WorkoutDay>();
   readonly slot = input.required<MoveDef>();
-  /** The exercise the main button leads to. */
+  /** The first exercise with sets left, once the workout is under way. */
   readonly next = input(false);
   readonly open = output<void>();
 

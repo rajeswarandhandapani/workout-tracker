@@ -29,11 +29,10 @@ const tick = (page, id, n) => exercise(page, id).locator('.tick').nth(n);
 const weight = (page, id, n) => exercise(page, id).locator('.set:not(.head)').nth(n).locator('input').first();
 const prevDay = page => page.getByRole('button', { name: 'Previous day' }).click();
 const nextDay = page => page.getByRole('button', { name: 'Next day' }).click();
-const unfold = async (page, selector) => {
-  const box = page.locator(selector);
-  if (!(await box.evaluate(e => e.open))) await box.locator('summary').click();
+const allOpen = async (page, label) => {
+  const sections = await page.locator('wt-today-page details').evaluateAll(els => els.map(e => e.open));
+  assert.ok(sections.length > 0 && sections.every(Boolean), `${label}: every section is open`);
 };
-const CARDIO = '[data-testid="cardio-part"] details';
 const modeBtn = (page, mode) => page.locator(`[data-testid="mode-switcher"] [data-mode="${mode}"]`);
 const setMode = async (page, mode) => {
   await modeBtn(page, mode).click();
@@ -463,8 +462,6 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   // Warm-up, Apple Watch reminder and a timed stretch.
   const pre = page.locator('[data-routine="gym-pre"]');
   const post = page.locator('[data-routine="gym-post"]');
-  await unfold(page, '[data-routine="gym-pre"]');
-  await unfold(page, '[data-routine="gym-post"]');
   assert.ok(await pre.getByText('Choose Traditional Strength Training').isVisible());
   await pre.getByRole('checkbox', { name: 'Start Apple Watch workout' }).check();
   await waitText(testId(page, 'gym-pre-count'), '1 of 6');
@@ -475,8 +472,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await page.getByRole('button', { name: 'Skip' }).click();
   for (const box of await post.getByRole('checkbox').all()) await box.check();
   await waitText(testId(page, 'gym-post-count'), '7 of 7');
-  await page.waitForFunction(() => document.querySelector('[data-routine="gym-post"]')?.open === false);
-  await post.locator('summary').click();
+  await allOpen(page, 'a finished cool-down');
 
   // Saved across a reload.
   await page.reload();
@@ -955,8 +951,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await y2027Page.locator('[data-routine="upper-pre"]').waitFor();
   await waitText(tile(y2027Page, 'chest-press').locator('[data-testid="tile-plan"]'), '3 × 10–12');
   await waitText(tile(y2027Page, 'shoulder-press').locator('[data-testid="tile-plan"]'), '2 × 10–12');
-  assert.equal(await y2027Page.getByRole('spinbutton', { name: 'Minutes' }).count(), 0, 'the walk after the gym stays folded');
-  await unfold(y2027Page, CARDIO);
+  await allOpen(y2027Page, 'a gym day with a walk');
   assert.equal(await y2027Page.getByRole('spinbutton', { name: 'Minutes' }).inputValue(), '10', 'post-gym walk prefills 10 min in January');
   await noOverflow(y2027Page, 'Today 2027 Jan 4');
   await y2027Page.locator('nav button', { hasText: 'Progress' }).click();
@@ -1081,7 +1076,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await fix.locator('wt-plan-page').waitFor();
   await fixCtx.close();
 
-  // One button walks through the workout, from warm-up to cool-down.
+  // A whole workout, from the warm-up to the cool-down.
   const flowCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   await setupMockCloudSync(flowCtx);
   const flow = await flowCtx.newPage();
@@ -1099,9 +1094,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   const shape = await flow.locator('.exercise-tile').first().evaluate(e => e.getBoundingClientRect().width / e.getBoundingClientRect().height);
   assert.ok(Math.abs(shape - 1) < 0.02, `tiles are square, not ${shape}`);
   assert.ok(await testId(flow, 'mode-switcher').isVisible(), 'workout types are always shown');
-  for (const key of ['lower-pre', 'lower-post']) {
-    assert.equal(await flow.locator(`[data-routine="${key}"]`).evaluate(e => e.open), true, `${key} starts open`);
-  }
+  await allOpen(flow, 'Today');
   assert.equal(await flow.locator('.app-header').isVisible(), false);
   assert.deepEqual((await flow.locator('.tab-btn').allTextContents()).map(t => t.trim()), ['Today', 'Progress', 'Plan', 'Settings']);
   assert.equal((await flow.locator('.tab-btn[aria-current="page"]').textContent()).trim(), 'Today');
@@ -1112,13 +1105,9 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   const [pageColor, bodyColor] = await flow.evaluate(() => [document.documentElement, document.body].map(e => getComputedStyle(e).backgroundColor));
   assert.equal(pageColor, bodyColor, 'short pages keep one background color');
 
-  const next = testId(flow, 'next-step');
-  await waitText(next, 'Start workout');
-  await next.click();
-  assert.equal(await flow.locator('[data-routine="lower-pre"]').evaluate(e => e.open), true);
-  await waitText(next, 'Continue: Leg press, set 1');
-  await next.click();
-  await exercise(flow, 'leg-press').waitFor();
+  assert.equal(await flow.getByRole('button', { name: /^(Start workout|Continue)/ }).count(), 0, 'exercises are opened from their tiles');
+  assert.equal(await flow.locator('.exercise-tile.is-next').count(), 0, 'nothing is outlined before the first set');
+  await openExercise(flow, 'leg-press');
   await weight(flow, 'leg-press', 0).fill('150');
   for (const n of [0, 1, 2]) await tick(flow, 'leg-press', n).click();
 
@@ -1129,13 +1118,12 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await closeExercise(flow);
   assert.equal(Math.round((await boxOf(rest)).bottom), Math.round(tabsTop));
   await flow.getByRole('button', { name: 'Skip' }).click();
-  await waitText(next, 'Continue: Seated leg curl, set 1');
   assert.equal(await flow.locator('.exercise-tile.is-next').getAttribute('data-exercise'), 'leg-curl');
   await waitText(testId(flow, 'set-count'), '3 of 13 sets');
   assert.equal(await testId(flow, 'plan-done-badge').count(), 0, 'one exercise is not the whole workout');
   await waitText(testId(flow, 'week-gym'), '1 of 3 visits');
 
-  // With the exercises finished it moves on to the walk, then the cool-down, then goes away.
+  // Done shows once the exercises and the walk are both logged.
   for (const id of ['leg-curl', 'back-extension', 'leg-press-calf', 'plank']) {
     await openExercise(flow, id);
     const boxes = exercise(flow, id).locator('.set:not(.head)');
@@ -1146,27 +1134,27 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
     }
     await closeExercise(flow);
   }
-  await waitText(next, 'Continue: Walk');
-  await next.click();
+  assert.equal(await flow.locator('.exercise-tile.is-next').count(), 0);
+  assert.equal(await testId(flow, 'plan-done-badge').count(), 0, 'the walk is still to do');
   await flow.getByRole('button', { name: 'Log cardio', exact: true }).click();
   await flow.getByText('10 min', { exact: true }).waitFor();
-  await waitText(next, 'Continue: Cool-down');
-  await next.click();
-  for (const box of await flow.locator('[data-routine="lower-post"]').getByRole('checkbox').all()) await box.check();
-  await next.waitFor({ state: 'detached' });
-  assert.equal(await flow.locator('[data-routine="lower-post"]').evaluate(e => e.open), false, 'a finished cool-down folds away');
   await waitText(testId(flow, 'plan-done-badge'), 'Done');
+  for (const box of await flow.locator('[data-routine="lower-post"]').getByRole('checkbox').all()) await box.check();
+  await allOpen(flow, 'a finished workout');
 
-  // An earlier day goes straight to logging, and the Today tab comes back to today.
+  // A section closed by hand is open again on the next day that is shown.
+  await flow.locator('[data-routine="lower-pre"] summary').click();
+  assert.equal(await flow.locator('[data-routine="lower-pre"]').evaluate(e => e.open), false);
+
+  // An earlier day can still be logged, and the Today tab comes back to today.
   await prevDay(flow);
   await prevDay(flow);
   await flow.getByRole('heading', { name: 'Tuesday, December 22' }).waitFor();
-  await waitText(next, 'Log: Cardio');
   await flow.getByRole('button', { name: 'Log cardio', exact: true }).click();
-  await next.waitFor({ state: 'detached' });
   await waitText(testId(flow, 'plan-done-badge'), 'Done');
   await nav(flow, 'Today');
   await flow.getByRole('heading', { name: 'Today, Dec 24' }).waitFor();
+  await allOpen(flow, 'back on Today');
 
   // Changes that cannot be uploaded are pointed out on the page now that the top bar is gone.
   await flowCtx.setOffline(true);

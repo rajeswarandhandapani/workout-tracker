@@ -7,7 +7,6 @@ import {
   inject,
   input,
   signal,
-  untracked,
   viewChild,
 } from '@angular/core';
 import { ToastService } from '../../kit/toast.service';
@@ -15,7 +14,6 @@ import { cardioOf, lastCardio, mondayOf, num, weekCardioGoal } from '../../domai
 import type { CardioEntry, CardioType, WorkoutDay } from '../../domain/models';
 import { CARDIO_TYPES, HEART_RATE, type ScheduleSlot, cardioName } from '../../domain/plan';
 import { WorkoutStateService } from '../../services/workout-state.service';
-import { revealPart } from './reveal-part';
 
 @Component({
   selector: 'wt-cardio-card',
@@ -39,7 +37,7 @@ import { revealPart } from './reveal-part';
         </div>
       }
 
-      <details #detailsRef [open]="openByDefault()">
+      <details #detailsRef open>
         <summary>
           @if (entries().length) {
             <span class="part-title">Log more cardio</span>
@@ -157,11 +155,6 @@ export class CardioCardComponent {
 
   readonly entries = computed(() => cardioOf(this.day()));
 
-  /** A walk after the gym stays one line; cardio that is the day's workout, or was just added, is ready to fill in. */
-  readonly openByDefault = computed(
-    () => !this.entries().length && !(this.plan().kind === 'gym' && this.plan().minutes != null),
-  );
-
   private readonly detailsRef = viewChild<ElementRef<HTMLDetailsElement>>('detailsRef');
   private prevKey = '';
 
@@ -184,12 +177,8 @@ export class CardioCardComponent {
       this.hrValue.set('');
       this.talkPassed.set(false);
       const el = this.detailsRef()?.nativeElement;
-      if (el) el.open = untracked(this.openByDefault);
+      if (el) el.open = true;
     });
-  }
-
-  reveal(): void {
-    revealPart(this.detailsRef()?.nativeElement);
   }
 
   cardioTitle(type: string): string {
@@ -259,8 +248,6 @@ export class CardioCardComponent {
     });
     this.hrValue.set('');
     this.talkPassed.set(false);
-    const el = this.detailsRef()?.nativeElement;
-    if (el) el.open = false;
     this.toast.show(`Logged ${mins} minutes.`);
   }
 }

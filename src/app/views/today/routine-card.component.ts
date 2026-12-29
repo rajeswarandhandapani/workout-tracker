@@ -15,7 +15,6 @@ import type { WorkoutDay } from '../../domain/models';
 import { ROUTINES, type RoutineKey, gifUrl, videoUrl } from '../../domain/plan';
 import { RestTimerService } from '../../services/rest-timer.service';
 import { WorkoutStateService } from '../../services/workout-state.service';
-import { revealPart } from './reveal-part';
 
 const stamp = (seconds: number): string =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -30,7 +29,7 @@ const stamp = (seconds: number): string =>
       #detailsRef
       class="routine workout-part"
       [attr.data-routine]="routineKey()"
-      [open]="doneCount() < routine().steps.length"
+      open
     >
       <summary>
         <h3 class="part-title">{{ title() }}</h3>
@@ -115,7 +114,6 @@ export class RoutineCardComponent {
 
   private readonly detailsRef = viewChild<ElementRef<HTMLDetailsElement>>('detailsRef');
   private readonly openDemos = signal<Record<string, boolean>>({});
-  private prevDone = -1;
 
   readonly routine = computed(() => ROUTINES[this.routineKey()]);
   readonly doneCount = computed(() => {
@@ -124,23 +122,15 @@ export class RoutineCardComponent {
   });
   readonly title = computed(() => (this.routineKey().endsWith('-pre') ? 'Warm-up' : 'Cool-down'));
 
-  constructor() {
-    let prevDate = '';
-    effect(() => {
-      const date = this.day().date;
-      const done = this.doneCount();
-      const total = this.routine().steps.length;
-      const el = this.detailsRef()?.nativeElement;
-      const justFinished = this.prevDone !== -1 && done === total && this.prevDone < total;
-      // Open until every step is ticked, then it folds itself away. Another day starts afresh.
-      if (el && (justFinished || (prevDate && prevDate !== date))) el.open = done < total;
-      this.prevDone = done;
-      prevDate = date;
-    });
-  }
+  private readonly date = computed(() => this.day().date);
 
-  reveal(): void {
-    revealPart(this.detailsRef()?.nativeElement);
+  constructor() {
+    // Folding a section lasts only while its day is on screen.
+    effect(() => {
+      this.date();
+      const el = this.detailsRef()?.nativeElement;
+      if (el) el.open = true;
+    });
   }
 
   hasArtFor(id: string): boolean {

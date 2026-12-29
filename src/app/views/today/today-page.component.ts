@@ -23,7 +23,6 @@ import {
   effectivePlanFor,
   isGymMode,
   lastPerformance,
-  nextWorkoutPart,
   nextMonday,
   planDone,
   programWeek,
@@ -33,7 +32,6 @@ import {
   weekCardioGoal,
   weekDates,
   withSplitRoutine,
-  type WorkoutPart,
   yearWeekNumber,
 } from '../../domain/logic';
 import type { CustomKind, DayMode, GymSplit, MoveDef, WorkoutDay } from '../../domain/models';
@@ -222,14 +220,10 @@ import { RoutineCardComponent } from './routine-card.component';
           @if (returnTip(); as tip) {
             <p class="text-sm bg-info/15 border border-info/30 rounded-lg px-2.5 py-2 m-0" data-testid="return-tip">{{ tip }}</p>
           }
-
-          @if (nextPart()) {
-            <button type="button" class="main-btn" data-testid="next-step" (click)="goToNextPart()">{{ nextLabel() }}</button>
-          }
         </div>
 
         @if (preRoutineKey(); as pk) {
-          <wt-routine-card #warmUp [day]="day()" [routineKey]="pk" />
+          <wt-routine-card [day]="day()" [routineKey]="pk" />
         }
 
         @if (plan().kind === 'cardio') {
@@ -249,7 +243,7 @@ import { RoutineCardComponent } from './routine-card.component';
         }
 
         @if (postRoutineKey(); as pk) {
-          <wt-routine-card #coolDown [day]="day()" [routineKey]="pk" />
+          <wt-routine-card [day]="day()" [routineKey]="pk" />
         }
       </section>
 
@@ -263,7 +257,7 @@ import { RoutineCardComponent } from './routine-card.component';
               <wt-exercise-tile
                 [day]="day()"
                 [slot]="slot"
-                [next]="nextPart() === 'exercise' && gymDoneSets() > 0 && nextExercise()?.id === slot.id"
+                [next]="gymDoneSets() > 0 && nextExerciseId() === slot.id"
                 (open)="openExercise(slot.id)"
               />
             }
@@ -443,11 +437,6 @@ export class TodayPageComponent {
 
   readonly setupDate = signal(nextMonday(this.state.today()));
   readonly addPanelOpen = signal(false);
-  /** Start workout was pressed, so the button moves on to the first exercise. */
-  private readonly warmUpOpened = signal(false);
-  private readonly warmUpRef = viewChild<RoutineCardComponent>('warmUp');
-  private readonly coolDownRef = viewChild<RoutineCardComponent>('coolDown');
-  private readonly cardioRef = viewChild(CardioCardComponent);
   readonly addScope = signal<'always' | 'today'>('always');
   readonly selectedAddId = signal('');
   readonly newMoveName = signal('');
@@ -499,9 +488,12 @@ export class TodayPageComponent {
   readonly weekDays = computed(() => weekDates(mondayOf(this.activeDate())));
   readonly weekGoal = computed(() => weekCardioGoal(mondayOf(this.activeDate())));
   readonly weekSum = computed(() => this.state.activeWeekSummary());
-  /** One set already counts the visit, but the badge waits until only the cool-down is left. */
+  /** One set already counts the visit, but the badge waits for the rest of the exercises and the walk. */
   readonly isPlanDone = computed(
-    () => planDone(this.activeDate(), this.day()) && (this.nextPart() === null || this.nextPart() === 'cool-down'),
+    () =>
+      planDone(this.activeDate(), this.day()) &&
+      this.nextExerciseId() === null &&
+      (!this.showCardio() || this.cardioList().length > 0),
   );
 
   readonly returnGapDays = computed(() => daysSinceLastGym(this.state.days(), this.activeDate()));
@@ -632,55 +624,17 @@ export class TodayPageComponent {
   readonly availCustom = computed(() => this.availableMoves().filter(m => Boolean(m.custom)));
 
   readonly nothingLogged = computed(() => this.gymDoneSets() === 0 && this.cardioList().length === 0);
-  readonly nextExercise = computed<{ id: string; name: string; set: number } | null>(() => {
+  /** The first exercise with sets left to tick. Its tile is outlined once the workout is under way. */
+  readonly nextExerciseId = computed<string | null>(() => {
     if (!this.showGym()) return null;
     const d = this.day();
-    for (const slot of this.slots()) {
+    const next = this.slots().find(slot => {
       const move = this.activeSlotMove(d, slot);
       const total = setCountFor(d, move, lastPerformance(this.state.days(), move.id, d.date));
       const sets = d.gym?.sets?.[move.id] || [];
-      for (let i = 0; i < total; i++) {
-        if (!sets[i]?.done) return { id: slot.id, name: move.name, set: i + 1 };
-      }
-    }
-    return null;
-  });
-
-  private routineHasSteps(key: RoutineKey | null, how: 'some' | 'every'): boolean {
-    const steps = this.day().steps;
-    return Boolean(key && ROUTINES[key].steps[how](s => steps?.[s.id] === true));
-  }
-
-  readonly nextPart = computed<WorkoutPart | null>(() => {
-    const cardioLogged = this.cardioList().length > 0;
-    const post = this.postRoutineKey();
-    return nextWorkoutPart({
-      // An earlier day is being filled in afterwards, so it goes straight to logging.
-      started:
-        !this.isToday() || this.warmUpOpened() || !this.nothingLogged() || this.routineHasSteps(this.preRoutineKey(), 'some'),
-      hasWarmUp: this.preRoutineKey() !== null,
-      exerciseLeft: this.nextExercise() !== null,
-      cardioLeft: this.showCardio() && !cardioLogged,
-      coolDownLeft: this.isToday() && post !== null && !this.routineHasSteps(post, 'every'),
-      cardioFirst: this.plan().kind === 'cardio',
+      return Array.from({ length: total }).some((_, i) => !sets[i]?.done);
     });
-  });
-
-  readonly nextLabel = computed(() => {
-    const verb = this.isToday() ? 'Continue' : 'Log';
-    switch (this.nextPart()) {
-      case 'exercise': {
-        const ex = this.nextExercise();
-        const name = ex?.name.replace(/ \(.*\)$/, '').replace(/ machine$/i, '');
-        return `${verb}: ${name}, set ${ex?.set}`;
-      }
-      case 'cardio':
-        return `${verb}: ${this.plan().kind === 'gym' ? 'Walk' : 'Cardio'}`;
-      case 'cool-down':
-        return `${verb}: Cool-down`;
-      default:
-        return 'Start workout';
-    }
+    return next?.id ?? null;
   });
 
   readonly noteText = computed(() => this.day().note || '');
@@ -727,7 +681,6 @@ export class TodayPageComponent {
       this.activeDate();
       this.openSlotId.set(null);
       this.addPanelOpen.set(false);
-      this.warmUpOpened.set(false);
     });
 
     effect(() => {
@@ -743,24 +696,6 @@ export class TodayPageComponent {
         this.selectedAddId.set(ordered[0]?.id ?? '');
       }
     });
-  }
-
-  goToNextPart(): void {
-    switch (this.nextPart()) {
-      case 'warm-up':
-        this.warmUpOpened.set(true);
-        this.warmUpRef()?.reveal();
-        break;
-      case 'exercise':
-        this.openSlotId.set(this.nextExercise()?.id ?? null);
-        break;
-      case 'cardio':
-        this.cardioRef()?.reveal();
-        break;
-      case 'cool-down':
-        this.coolDownRef()?.reveal();
-        break;
-    }
   }
 
   openExercise(slotId: string): void {
