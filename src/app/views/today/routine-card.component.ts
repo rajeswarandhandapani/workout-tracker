@@ -29,7 +29,7 @@ const stamp = (seconds: number): string =>
       #detailsRef
       class="routine workout-part"
       [attr.data-routine]="routineKey()"
-      [open]="doneCount() < routine().steps.length"
+      open
     >
       <summary>
         <h3 class="part-title">{{ title() }}</h3>
@@ -114,7 +114,6 @@ export class RoutineCardComponent {
 
   private readonly detailsRef = viewChild<ElementRef<HTMLDetailsElement>>('detailsRef');
   private readonly openDemos = signal<Record<string, boolean>>({});
-  private prevDone = -1;
 
   readonly routine = computed(() => ROUTINES[this.routineKey()]);
   readonly doneCount = computed(() => {
@@ -123,18 +122,14 @@ export class RoutineCardComponent {
   });
   readonly title = computed(() => (this.routineKey().endsWith('-pre') ? 'Warm-up' : 'Cool-down'));
 
+  private readonly date = computed(() => this.day().date);
+
   constructor() {
-    let prevDate = '';
+    // Folding a section lasts only while its day is on screen.
     effect(() => {
-      const date = this.day().date;
-      const done = this.doneCount();
-      const total = this.routine().steps.length;
+      this.date();
       const el = this.detailsRef()?.nativeElement;
-      const justFinished = this.prevDone !== -1 && done === total && this.prevDone < total;
-      // Open until every step is ticked, then it folds itself away. Another day starts afresh.
-      if (el && (justFinished || (prevDate && prevDate !== date))) el.open = done < total;
-      this.prevDone = done;
-      prevDate = date;
+      if (el) el.open = true;
     });
   }
 

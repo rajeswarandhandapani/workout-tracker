@@ -601,7 +601,7 @@ details.workout-part[open] > summary::after {
   }
 }
 
-/* The planned minutes on the folded walk */
+/* The planned minutes on the walk */
 .part-value {
   flex: none;
   font-size: 1.38rem;
