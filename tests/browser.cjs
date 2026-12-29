@@ -1081,7 +1081,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await fix.locator('wt-plan-page').waitFor();
   await fixCtx.close();
 
-  // One button walks through the workout, from warm-up to cool-down.
+  // A whole workout, from the warm-up to the cool-down.
   const flowCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   await setupMockCloudSync(flowCtx);
   const flow = await flowCtx.newPage();
@@ -1112,13 +1112,9 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   const [pageColor, bodyColor] = await flow.evaluate(() => [document.documentElement, document.body].map(e => getComputedStyle(e).backgroundColor));
   assert.equal(pageColor, bodyColor, 'short pages keep one background color');
 
-  const next = testId(flow, 'next-step');
-  await waitText(next, 'Start workout');
-  await next.click();
-  assert.equal(await flow.locator('[data-routine="lower-pre"]').evaluate(e => e.open), true);
-  await waitText(next, 'Continue: Leg press, set 1');
-  await next.click();
-  await exercise(flow, 'leg-press').waitFor();
+  assert.equal(await flow.getByRole('button', { name: /^(Start workout|Continue)/ }).count(), 0, 'exercises are opened from their tiles');
+  assert.equal(await flow.locator('.exercise-tile.is-next').count(), 0, 'nothing is outlined before the first set');
+  await openExercise(flow, 'leg-press');
   await weight(flow, 'leg-press', 0).fill('150');
   for (const n of [0, 1, 2]) await tick(flow, 'leg-press', n).click();
 
@@ -1129,13 +1125,12 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await closeExercise(flow);
   assert.equal(Math.round((await boxOf(rest)).bottom), Math.round(tabsTop));
   await flow.getByRole('button', { name: 'Skip' }).click();
-  await waitText(next, 'Continue: Seated leg curl, set 1');
   assert.equal(await flow.locator('.exercise-tile.is-next').getAttribute('data-exercise'), 'leg-curl');
   await waitText(testId(flow, 'set-count'), '3 of 13 sets');
   assert.equal(await testId(flow, 'plan-done-badge').count(), 0, 'one exercise is not the whole workout');
   await waitText(testId(flow, 'week-gym'), '1 of 3 visits');
 
-  // With the exercises finished it moves on to the walk, then the cool-down, then goes away.
+  // Done shows once the exercises and the walk are both logged.
   for (const id of ['leg-curl', 'back-extension', 'leg-press-calf', 'plank']) {
     await openExercise(flow, id);
     const boxes = exercise(flow, id).locator('.set:not(.head)');
@@ -1146,24 +1141,21 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
     }
     await closeExercise(flow);
   }
-  await waitText(next, 'Continue: Walk');
-  await next.click();
+  assert.equal(await flow.locator('.exercise-tile.is-next').count(), 0);
+  assert.equal(await testId(flow, 'plan-done-badge').count(), 0, 'the walk is still to do');
+  await unfold(flow, CARDIO);
   await flow.getByRole('button', { name: 'Log cardio', exact: true }).click();
   await flow.getByText('10 min', { exact: true }).waitFor();
-  await waitText(next, 'Continue: Cool-down');
-  await next.click();
-  for (const box of await flow.locator('[data-routine="lower-post"]').getByRole('checkbox').all()) await box.check();
-  await next.waitFor({ state: 'detached' });
-  assert.equal(await flow.locator('[data-routine="lower-post"]').evaluate(e => e.open), false, 'a finished cool-down folds away');
   await waitText(testId(flow, 'plan-done-badge'), 'Done');
+  for (const box of await flow.locator('[data-routine="lower-post"]').getByRole('checkbox').all()) await box.check();
+  await flow.waitForFunction(() => !document.querySelector('[data-routine="lower-post"]').open);
+  assert.equal(await flow.locator('[data-routine="lower-post"]').evaluate(e => e.open), false, 'a finished cool-down folds away');
 
-  // An earlier day goes straight to logging, and the Today tab comes back to today.
+  // An earlier day can still be logged, and the Today tab comes back to today.
   await prevDay(flow);
   await prevDay(flow);
   await flow.getByRole('heading', { name: 'Tuesday, December 22' }).waitFor();
-  await waitText(next, 'Log: Cardio');
   await flow.getByRole('button', { name: 'Log cardio', exact: true }).click();
-  await next.waitFor({ state: 'detached' });
   await waitText(testId(flow, 'plan-done-badge'), 'Done');
   await nav(flow, 'Today');
   await flow.getByRole('heading', { name: 'Today, Dec 24' }).waitFor();

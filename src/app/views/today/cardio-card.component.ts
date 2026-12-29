@@ -15,7 +15,6 @@ import { cardioOf, lastCardio, mondayOf, num, weekCardioGoal } from '../../domai
 import type { CardioEntry, CardioType, WorkoutDay } from '../../domain/models';
 import { CARDIO_TYPES, HEART_RATE, type ScheduleSlot, cardioName } from '../../domain/plan';
 import { WorkoutStateService } from '../../services/workout-state.service';
-import { revealPart } from './reveal-part';
 
 @Component({
   selector: 'wt-cardio-card',
@@ -186,10 +185,6 @@ export class CardioCardComponent {
       const el = this.detailsRef()?.nativeElement;
       if (el) el.open = untracked(this.openByDefault);
     });
-  }
-
-  reveal(): void {
-    revealPart(this.detailsRef()?.nativeElement);
   }
 
   cardioTitle(type: string): string {

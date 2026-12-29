@@ -15,7 +15,6 @@ import type { WorkoutDay } from '../../domain/models';
 import { ROUTINES, type RoutineKey, gifUrl, videoUrl } from '../../domain/plan';
 import { RestTimerService } from '../../services/rest-timer.service';
 import { WorkoutStateService } from '../../services/workout-state.service';
-import { revealPart } from './reveal-part';
 
 const stamp = (seconds: number): string =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -137,10 +136,6 @@ export class RoutineCardComponent {
       this.prevDone = done;
       prevDate = date;
     });
-  }
-
-  reveal(): void {
-    revealPart(this.detailsRef()?.nativeElement);
   }
 
   hasArtFor(id: string): boolean {
