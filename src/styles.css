@@ -1,26 +1,29 @@
 /* Workout Tracker layers on top of angular-pwa-kit Tailwind CSS v4 + DaisyUI v5 theme. */
 @import "./app/kit/theme.css";
 
-/* Space between a page's cards. The gap on .app-main only reaches the page element itself. */
-wt-today-page,
-wt-progress-page,
-wt-plan-page,
-wt-data-page {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
 :root {
-  /* Readable on both card and page backgrounds in every theme, unlike the themes' own primary. */
-  --wt-act: color-mix(in oklab, var(--color-primary) 46%, var(--color-base-content));
+  /* Bright colours, led by orange. They are too light for white text, so everything on them is near-black. */
+  --app-accent: #ff7410;
+  --color-primary: #ff7410;
+  --color-primary-content: #1a1206;
+  --color-info: #1f97ff;
+  --color-info-content: #04121f;
+  --color-success: #17c065;
+  --color-success-content: #03190c;
+  --color-warning: #ffbe1a;
+  --color-warning-content: #1f1500;
+  --accent-ink: #b34700; /* orange as text */
+  --wt-act: var(--color-primary);
   --wt-muted: color-mix(in oklab, var(--color-base-content) 88%, var(--color-base-100));
   --wt-tabs: calc(66px + env(safe-area-inset-bottom));
   --wt-rest-h: 60px;
+  /* The rest timer is dark in both themes: a white bar would glare in dark mode. */
+  --wt-bar: #11161b;
+  --wt-on-bar: #ecf4ff;
   --wt-gym: var(--color-info);
   --wt-on-gym: var(--color-info-content);
-  --wt-cardio: var(--color-warning);
-  --wt-on-cardio: var(--color-warning-content);
+  --wt-cardio: var(--color-primary);
+  --wt-on-cardio: var(--color-primary-content);
   --wt-rest: color-mix(in oklab, var(--color-base-content) 18%, var(--color-base-200));
   --wt-empty: var(--color-base-200);
   --wt-art-bg: var(--color-base-200);
@@ -30,7 +33,7 @@ wt-data-page {
   --wt-art-pad: color-mix(in oklab, var(--color-base-content) 70%, var(--color-base-200));
   --wt-art-lever: color-mix(in oklab, var(--color-base-content) 55%, var(--color-base-200));
   --wt-art-cable: color-mix(in oklab, var(--color-base-content) 48%, var(--color-base-200));
-  --wt-art-body: var(--color-primary);
+  --wt-art-body: #2f8fe8; /* not the accent, which is too close to the red of the worked muscles */
   --wt-art-skin: #cf9670;
   --wt-art-hair: #3b2a22;
   --wt-art-shorts: color-mix(in oklab, #39445a 72%, var(--color-base-content)); /* lighter on dark themes, so the far leg shows */
@@ -38,15 +41,25 @@ wt-data-page {
   --wt-art-work: #e5484d;
 }
 
-/* The two default themes have hand-picked action colors; the mix above covers the rest. */
-:root:not([data-theme]),
-[data-theme=nord] { --wt-act: #3f628d; }
-
-[data-theme=dim] { --wt-act: var(--color-primary); }
+:root[data-theme="dark"] {
+  --color-primary: #ff7d1f;
+  --color-info: #36a9ff;
+  --color-success: #2bd97c;
+  --color-warning: #ffc933;
+  --accent-ink: #ffa05c;
+}
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) { --wt-act: var(--color-primary); }
+  :root:not([data-theme]) {
+    --color-primary: #ff7d1f;
+    --color-info: #36a9ff;
+    --color-success: #2bd97c;
+    --color-warning: #ffc933;
+    --accent-ink: #ffa05c;
+  }
 }
+
+.progress-cardio { color: var(--wt-cardio); }
 
 /* Calendar status colors */
 .cell[data-s=gym] {
@@ -66,7 +79,7 @@ wt-data-page {
 
 .cell[data-s=missed] {
   background: var(--color-base-200);
-  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+  color: var(--wt-muted);
   border: 1.5px dashed color-mix(in oklab, var(--color-base-content) 32%, transparent);
 }
 
@@ -82,7 +95,7 @@ wt-data-page {
 .cell .g,
 .cell .c {
   position: absolute;
-  font-size: .68rem;
+  font-size: var(--text-xs);
   line-height: 1;
 }
 
@@ -100,17 +113,12 @@ wt-data-page {
 
 .cell.mini {
   display: inline-grid;
-  width: 20px;
-  height: 20px;
-  font-size: .68rem;
+  width: 30px;
+  height: 30px;
+  font-size: var(--text-xs);
   border-radius: 5px;
   cursor: default;
   vertical-align: middle;
-}
-
-.cell.mini .g,
-.cell.mini .c {
-  font-size: .46rem;
 }
 
 .cell.mini .g {
@@ -171,7 +179,7 @@ wt-day-cell {
 
 .exercise.complete h3::after {
   content: " ✓";
-  color: var(--color-success);
+  color: color-mix(in oklab, var(--color-success) 55%, var(--color-base-content));
 }
 
 /* Per-day workout mode segmented switcher */
@@ -199,7 +207,7 @@ wt-day-cell {
   border: 1px solid transparent;
   background: transparent;
   color: var(--wt-muted);
-  font-size: .81rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   line-height: 1.15;
   text-align: center;
@@ -249,7 +257,8 @@ wt-day-cell {
 /* Workout card: one list in workout order */
 .workout-card {
   background: var(--color-base-100);
-  border-radius: .75rem;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
   overflow: clip;
 }
 
@@ -262,7 +271,7 @@ wt-day-cell {
 
 .workout-title {
   margin: 0;
-  font-size: 1.19rem;
+  font-size: var(--text-xl);
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -.01em;
@@ -271,13 +280,13 @@ wt-day-cell {
 
 .part-title {
   margin: 0;
-  font-size: .94rem;
+  font-size: var(--text-base);
   font-weight: 650;
   line-height: 1.25;
 }
 
 .part-note {
-  font-size: .81rem;
+  font-size: var(--text-xs);
   line-height: 1.35;
   color: var(--wt-muted);
   font-variant-numeric: tabular-nums;
@@ -290,7 +299,7 @@ wt-day-cell {
   padding: 0 4px;
   border: 0;
   background: transparent;
-  color: var(--wt-act);
+  color: var(--accent-ink);
   font-size: .88rem;
   font-weight: 650;
   cursor: pointer;
@@ -457,7 +466,7 @@ details.workout-part[open] > summary::after {
 }
 
 .tile-family {
-  font-size: .75rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   line-height: 1.2;
   color: var(--wt-muted);
@@ -469,7 +478,7 @@ details.workout-part[open] > summary::after {
 
 .tile-status {
   flex: none;
-  font-size: .75rem;
+  font-size: var(--text-xs);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -541,7 +550,7 @@ details.workout-part[open] > summary::after {
   justify-content: space-between;
   gap: 4px;
   min-width: 0;
-  font-size: .75rem;
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
@@ -558,15 +567,15 @@ details.workout-part[open] > summary::after {
   flex: none;
   font-size: .88rem;
   font-weight: 700;
-  color: var(--wt-act);
+  color: var(--accent-ink);
   white-space: nowrap;
 }
 
 .tile-rate {
-  font-size: .75rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   line-height: 1.2;
-  color: var(--wt-act);
+  color: var(--accent-ink);
 }
 
 .tile-dots {
@@ -596,7 +605,7 @@ details.workout-part[open] > summary::after {
     gap: 4px;
   }
   .tile-name {
-    font-size: .76rem;
+    font-size: var(--text-xs);
     -webkit-line-clamp: 1;
   }
 }
@@ -611,7 +620,7 @@ details.workout-part[open] > summary::after {
 }
 
 .part-value small {
-  font-size: .81rem;
+  font-size: var(--text-xs);
   font-weight: 500;
   color: var(--wt-muted);
 }
@@ -722,8 +731,8 @@ details.workout-part[open] > summary::after {
 .art-pad { stroke: var(--wt-art-pad); }
 .art-pad-fill { fill: var(--wt-art-pad); }
 .art-lever { stroke: var(--wt-art-lever); }
-.art-grip, .art-band { stroke: var(--wt-cardio); }
-.art-pin { fill: var(--wt-cardio); }
+.art-grip, .art-band { stroke: var(--color-warning); }
+.art-pin { fill: var(--color-warning); }
 .art-cable { stroke: var(--wt-art-cable); stroke-width: 1.5; }
 .art-pulley { fill: var(--wt-art-lever); }
 .art-tower { fill: var(--wt-art-tower); }
@@ -751,8 +760,8 @@ details.workout-part[open] > summary::after {
 .muscle-map { width: 17px; height: 21px; flex: none; }
 .muscle-base-fill { fill: color-mix(in oklab, var(--color-base-content) 32%, transparent); }
 .muscle-base { stroke: color-mix(in oklab, var(--color-base-content) 32%, transparent); stroke-linecap: round; }
-.muscle-hit { fill: var(--wt-cardio); }
-.muscle-hit-limb { stroke: var(--wt-cardio); stroke-linecap: round; }
+.muscle-hit { fill: var(--color-primary); }
+.muscle-hit-limb { stroke: var(--color-primary); stroke-linecap: round; }
 
 .art-thumb {
   flex: none;
@@ -779,7 +788,7 @@ details.workout-part[open] > summary::after {
 .art-hint {
   display: block;
   width: 100%;
-  font-size: .75rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   color: var(--wt-muted);
   background: var(--color-base-100);
@@ -796,6 +805,8 @@ details.workout-part[open] > summary::after {
 .ext-link { font-size: .86rem; white-space: nowrap; }
 
 /* Charts */
+/* A thin outline keeps goal labels readable where they cross a line. */
+.chart-plot .strong-tick { paint-order: stroke; stroke: var(--color-base-100); stroke-width: 4px; stroke-linejoin: round; }
 .bar-cardio { fill: var(--wt-cardio); }
 .line-gym { fill: none; stroke: var(--wt-gym); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .dot-gym { fill: var(--wt-gym); stroke: var(--color-base-100); stroke-width: 2; }
@@ -808,11 +819,12 @@ details.workout-part[open] > summary::after {
   bottom: var(--wt-tabs);
   min-height: var(--wt-rest-h);
   padding: 8px max(16px, calc(50% - 324px));
-  background: var(--color-neutral);
-  color: var(--color-neutral-content);
+  background: var(--wt-bar);
+  color: var(--wt-on-bar);
   display: flex;
   align-items: center;
   gap: 8px;
+  border-top: 1px solid var(--color-base-300);
   z-index: 35;
   overflow: hidden;
 }
@@ -842,7 +854,7 @@ body:has(.exercise-modal) .rest-bar {
   min-width: 46px;
   padding-inline: 8px;
   color: inherit;
-  border-color: color-mix(in oklab, var(--color-neutral-content) 40%, transparent);
+  border-color: color-mix(in oklab, var(--wt-on-bar) 40%, transparent);
 }
 
 .rest-track {
@@ -851,13 +863,13 @@ body:has(.exercise-modal) .rest-bar {
   right: 0;
   bottom: 0;
   height: 4px;
-  background: color-mix(in oklab, var(--color-neutral-content) 22%, transparent);
+  background: color-mix(in oklab, var(--wt-on-bar) 22%, transparent);
 }
 
 #rest-fill {
   display: block;
   height: 100%;
-  background: var(--color-success);
+  background: #8bd9a8;
   transition: width .25s linear;
 }
 
@@ -887,7 +899,7 @@ input[type=number] {
   text-align: center;
 }
 
-/* App frame: tab bar instead of the kit's top header */
+/* App frame: this app keeps its own bottom tabs on every screen size, instead of the kit's top bar. */
 kit-app-shell > .app-header { display: none; }
 
 /* Empty flex items would still add the page gap. */
@@ -897,7 +909,7 @@ router-outlet { display: none; }
 /* On a short page the area under the content keeps the page color. */
 html { background: var(--color-base-200); }
 
-.app-main { padding-top: calc(12px + env(safe-area-inset-top)); }
+.app-main { padding-top: calc(var(--page-gutter) + env(safe-area-inset-top)); }
 
 body { padding-bottom: calc(var(--wt-tabs) + 24px); }
 
@@ -943,15 +955,20 @@ body:has(#rest:not([hidden])) #toast { bottom: calc(var(--wt-tabs) + var(--wt-re
   gap: 3px;
   min-width: 0;
   border: 0;
+  border-radius: 12px;
   background: transparent;
-  color: var(--wt-muted);
-  font-size: .75rem;
+  color: color-mix(in oklab, var(--color-base-content) 72%, var(--color-base-100));
+  font-size: var(--text-xs);
   font-weight: 500;
   cursor: pointer;
 }
 
+@media (hover: hover) {
+  .tab-btn:hover { background: var(--color-base-200); }
+}
+
 .tab-btn[aria-current=page] {
-  color: var(--wt-act);
+  color: var(--accent-ink);
   font-weight: 700;
 }
 
@@ -992,7 +1009,7 @@ body:has(#rest:not([hidden])) #toast { bottom: calc(var(--wt-tabs) + var(--wt-re
 
 .day-title {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: var(--text-2xl);
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -.02em;
@@ -1051,7 +1068,7 @@ body:has(#rest:not([hidden])) #toast { bottom: calc(var(--wt-tabs) + var(--wt-re
   align-items: baseline;
   justify-content: space-between;
   column-gap: 6px;
-  font-size: .81rem;
+  font-size: var(--text-xs);
   color: var(--wt-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1068,10 +1085,72 @@ body:has(#rest:not([hidden])) #toast { bottom: calc(var(--wt-tabs) + var(--wt-re
   margin-top: 4px;
 }
 
-.week-bar-cardio { color: color-mix(in oklab, var(--wt-cardio) 78%, var(--color-base-content)); }
+.week-bar-cardio { color: var(--wt-cardio); }
 .week-bar-gym { color: var(--wt-gym); }
 
-/* Phones zoom the page when a focused field has text under 16px. */
+/* Fields match the kit's buttons. */
+.input,
+.select { min-height: 2.75rem; }
+
 .input,
 .select,
 .textarea { font-size: 1rem; }
+
+.select { text-overflow: ellipsis; }
+
+.table-xs,
+.table-xs :is(th, td) { font-size: var(--text-xs); }
+
+.table-xs thead th { color: var(--wt-muted); }
+
+/* Text links that act as buttons are as easy to tap as the buttons. */
+.exercise .link,
+.media-links .link,
+#plan-gym .ext-link,
+.card button.link {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.card details > summary {
+  min-height: 44px;
+  align-content: center;
+}
+
+/* Small print on a picked, filled button stays readable. */
+.effort-btn[aria-pressed=true] span { opacity: 1; }
+
+/* Today and Progress use the width of large screens. Phones and tablets keep one column. */
+.today-week,
+.today-work,
+.today-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
+  min-width: 0;
+}
+
+.app-main:has(.today-setup) { max-width: 720px; }
+
+@media (min-width: 1024px) {
+  .app-main > wt-today-page:has(> .today-work) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-rows: auto auto 1fr;
+    align-items: start;
+  }
+
+  wt-today-page > .day-head { grid-column: 1 / -1; }
+  .today-work { grid-area: 2 / 1 / span 2; }
+  .today-week { grid-area: 2 / 2; }
+  .today-notes { grid-area: 3 / 2; }
+
+  .app-main > wt-progress-page {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  wt-progress-page > :not(.half) { grid-column: 1 / -1; }
+}

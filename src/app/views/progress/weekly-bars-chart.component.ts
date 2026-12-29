@@ -160,7 +160,8 @@ export class WeeklyBarsChartComponent {
         const isLastInSeg = i === rows.length - 1 || goals[i + 1] !== g;
         if (isLastInSeg) {
           const midX = left + band * ((segStart + i + 1) / 2);
-          stepLabels.push({ x: midX, y: Math.max(10, gy - 5), text: `${g} min` });
+          // Keep a short last step's label inside the chart.
+          stepLabels.push({ x: Math.min(midX, W - 26), y: Math.max(10, gy - 5), text: `${g} min` });
           segStart = i + 1;
         }
       }
