@@ -720,8 +720,8 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   // Theme switcher, reminders, backup, erase, restore.
   await nav(page, 'Settings');
   await noOverflow(page, 'Data');
-  await page.getByRole('combobox', { name: 'Theme' }).selectOption('corporate');
-  assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'corporate');
+  await page.getByRole('combobox', { name: 'Theme' }).selectOption('dark');
+  assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'dark');
   await page.clock.runFor(1500);
   const uploadedIds = cloud.putLog.flat().map(c => c.chunkId);
   assert.ok(uploadedIds.includes('settings'), 'settings + theme auto-synced to cloud');
@@ -746,7 +746,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
 
   await signIn(page, 'alex', 'test-pass');
   await page.getByRole('heading', { name: 'Today, Nov 11' }).waitFor();
-  assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'corporate', 'theme restored from cloud');
+  assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'dark', 'theme restored from cloud');
   await nav(page, 'Settings');
   await page.getByRole('combobox', { name: 'Theme' }).selectOption('system');
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), null);
@@ -987,7 +987,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
       const boxes = [...el.children].map(c => c.getBoundingClientRect()).filter(b => b.height > 0);
       return boxes.slice(1).map((b, i) => Math.round(b.top - boxes[i].bottom));
     });
-    assert.ok(gaps.length > 0 && gaps.every(g => g === 14), `${label} card gaps: ${gaps}`);
+    assert.ok(gaps.length > 0 && gaps.every(g => g === 16), `${label} card gaps: ${gaps}`);
     await noOverflow(fix, label);
   };
   await nav(fix, 'Progress');
@@ -1118,6 +1118,37 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await closeExercise(flow);
   assert.equal(Math.round((await boxOf(rest)).bottom), Math.round(tabsTop));
   await flow.getByRole('button', { name: 'Skip' }).click();
+
+  // The bottom tabs stay on every screen size, and nothing is folded, hidden or cut off.
+  for (const [width, height] of [[320, 640], [390, 844], [820, 1180], [1440, 900]]) {
+    await flow.setViewportSize({ width, height });
+    const bar = await flow.locator('.tab-bar').evaluate(e => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.bottom].map(Math.round); });
+    assert.deepEqual(bar, [0, width, height], `tabs are at the bottom at ${width}px`);
+    for (const tab of ['Progress', 'Plan', 'Settings', 'Today']) {
+      await nav(flow, tab);
+      await noOverflow(flow, `${tab} at ${width}px`);
+      const cut = await flow.locator('.chart-plot svg').evaluateAll(svgs => svgs.flatMap(svg => {
+        const box = svg.getBoundingClientRect();
+        return [...svg.querySelectorAll('text')].filter(t => { const r = t.getBoundingClientRect(); return r.left < box.left - 1 || r.right > box.right + 1; }).map(t => t.textContent.trim());
+      }));
+      assert.deepEqual(cut, [], `chart labels fit at ${width}px`);
+    }
+    await tile(flow, 'leg-press').waitFor();
+    const shapes = await flow.locator('.exercise-tile').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return r.width / r.height; }));
+    assert.ok(shapes.length === 5 && shapes.every(x => Math.abs(x - 1) < 0.02), `tiles are square at ${width}px: ${shapes}`);
+    await allOpen(flow, `Today at ${width}px`);
+    assert.ok(await testId(flow, 'mode-switcher').isVisible(), `workout types are shown at ${width}px`);
+  }
+  // On a wide screen the week and the note sit beside the workout.
+  const besides = await flow.evaluate(() => ['.today-work', '.today-week', '.today-notes'].map(q => Math.round(document.querySelector(q).getBoundingClientRect().left)));
+  assert.ok(besides[1] > besides[0] && besides[1] === besides[2], `side column: ${besides}`);
+  await flow.setViewportSize({ width: 390, height: 844 });
+
+  // The font comes with the app and is stored for offline use.
+  assert.ok(await flow.evaluate(() => [...document.fonts].some(f => f.family.includes('Anek Latin') && f.status === 'loaded')), 'the bundled font is used');
+  const stored = Object.keys(JSON.parse(fs.readFileSync(path.join(DIST_ROOT, 'ngsw.json'), 'utf8')).hashTable);
+  assert.equal(stored.filter(f => f.endsWith('.woff2')).length, 3, 'all three font files are stored offline');
+
   assert.equal(await flow.locator('.exercise-tile.is-next').getAttribute('data-exercise'), 'leg-curl');
   await waitText(testId(flow, 'set-count'), '3 of 13 sets');
   assert.equal(await testId(flow, 'plan-done-badge').count(), 0, 'one exercise is not the whole workout');

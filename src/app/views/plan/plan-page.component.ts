@@ -39,6 +39,7 @@ const SHORT_WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
 
 @Component({
   selector: 'wt-plan-page',
+  host: { class: 'page-reading' },
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MuscleMapComponent],

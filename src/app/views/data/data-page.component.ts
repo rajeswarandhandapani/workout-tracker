@@ -36,6 +36,7 @@ const KIND_SHORT: Record<string, string> = { gym: 'Gym', cardio: 'Cardio', rest:
 
 @Component({
   selector: 'wt-data-page',
+  host: { class: 'page-reading' },
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CloudSyncCardComponent],

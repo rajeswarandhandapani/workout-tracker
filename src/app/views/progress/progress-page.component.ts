@@ -184,7 +184,7 @@ const PERIOD_TABS: ReadonlyArray<{ id: ProgressPeriod; label: string }> = [
           </section>
         }
 
-        <section class="card bg-base-100 border border-base-300 shadow-xs">
+        <section class="half card bg-base-100 border border-base-300 shadow-xs">
           <div class="card-body p-4 gap-3">
             <h2 class="text-base font-bold m-0">{{ calendarHeading() }}</h2>
 
@@ -226,7 +226,7 @@ const PERIOD_TABS: ReadonlyArray<{ id: ProgressPeriod; label: string }> = [
           </div>
         </section>
 
-        <section class="card bg-base-100 border border-base-300 shadow-xs">
+        <section class="half card bg-base-100 border border-base-300 shadow-xs">
           <div class="card-body p-4 gap-3">
             <h2 class="text-base font-bold m-0">Cardio minutes per week</h2>
             <wt-weekly-bars-chart [rows]="rows()" [goal]="cardioGoal" [currentWeek]="currentWeek()" />
