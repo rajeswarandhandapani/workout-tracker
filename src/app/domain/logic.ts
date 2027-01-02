@@ -57,13 +57,15 @@ import {
   cardioName,
   is2027Plan,
   lookupMove,
+  nextSunday,
   plannedSetsFor,
   sameFamily,
   scheduleForDate,
+  sundayOf,
   workoutModeById,
 } from './plan';
 
-export { addDays, daysBetween, fromIso, localToday, mondayOf, nextMonday, toIso, weekDates, weekdayOf };
+export { addDays, daysBetween, fromIso, localToday, mondayOf, nextMonday, nextSunday, sundayOf, toIso, weekDates, weekdayOf };
 
 export const isDayMode = (val: unknown): val is DayMode =>
   typeof val === 'string' && (DAY_MODES as readonly string[]).includes(val);
@@ -147,9 +149,9 @@ export function withSplitRoutine(
   };
 }
 
-/** Week 1 is the Monday-to-Sunday week holding the start date. Earlier dates give 0 or less. */
+/** Week 1 is the Sunday-to-Saturday week holding the start date. Earlier dates give 0 or less. */
 export const programWeek = (iso: string, start: string): number =>
-  Math.floor(daysBetween(mondayOf(start), iso) / 7) + 1;
+  Math.floor(daysBetween(sundayOf(start), iso) / 7) + 1;
 
 export const num = (text: string | number | null | undefined): number | null => {
   const n = Number.parseFloat(String(text ?? ''));
@@ -224,11 +226,11 @@ export function statusOf(
   return 'open';
 }
 
-export const weekCardioGoal = (mondayIso: string): number =>
-  cardioGoalForWeek(mondayIso, addDays(mondayIso, 6));
+export const weekCardioGoal = (weekStartIso: string): number =>
+  cardioGoalForWeek(weekStartIso, addDays(weekStartIso, 6));
 
-export function weekSummary(days: Record<string, WorkoutDay>, monday: string): { cardio: number; gym: number } {
-  const dates = weekDates(monday);
+export function weekSummary(days: Record<string, WorkoutDay>, weekStart: string): { cardio: number; gym: number } {
+  const dates = weekDates(weekStart);
   return {
     cardio: dates.reduce((n, d) => n + moderateMinutes(days[d]), 0),
     gym: dates.filter(d => setsDone(days[d]) > 0).length,
@@ -236,23 +238,23 @@ export function weekSummary(days: Record<string, WorkoutDay>, monday: string): {
 }
 
 export function programRows(days: Record<string, WorkoutDay>, start: string, count = WEEKS): WeekRow[] {
-  const first = mondayOf(start);
+  const first = sundayOf(start);
   const latest = Object.keys(days)
     .filter(d => !isEmptyDay(days[d]))
     .sort()
     .pop();
   const total = Math.max(count, latest ? programWeek(latest, start) : 0);
   return Array.from({ length: total }, (_, i) => {
-    const monday = addDays(first, i * 7);
-    return { week: i + 1, monday, ...weekSummary(days, monday), goal: weekCardioGoal(monday) };
+    const weekStart = addDays(first, i * 7);
+    return { week: i + 1, weekStart, ...weekSummary(days, weekStart), goal: weekCardioGoal(weekStart) };
   });
 }
 
-/** Program weeks shown under 2026. Weeks from Dec 28 belong to the 2027 views, so none count twice. */
+/** Program weeks shown under 2026. Weeks from Dec 27 belong to the 2027 views, so none count twice. */
 export function programRows2026(days: Record<string, WorkoutDay>, start: string): WeekRow[] {
   return programRows(days, start, WEEKS)
     .slice(0, WEEKS)
-    .filter(r => r.monday < mondayOf('2027-01-01'));
+    .filter(r => r.weekStart < sundayOf('2027-01-01'));
 }
 
 export function programTotals(rows: WeekRow[]): { gym: number; cardio: number; goalWeeks: number } {
@@ -274,37 +276,38 @@ export function yearQuarter(iso: string): QuarterId {
 }
 
 export const yearWeekNumber = (iso: string): number =>
-  Math.floor(daysBetween(mondayOf(`${iso.slice(0, 4)}-01-01`), iso) / 7) + 1;
+  Math.floor(daysBetween(sundayOf(`${iso.slice(0, 4)}-01-01`), iso) / 7) + 1;
 
-export function quarterOfWeek(mondayIso: string, year: number): QuarterId {
+export function quarterOfWeek(weekStartIso: string, year: number): QuarterId {
   const yearStart = `${year}-01-01`;
   const yearEnd = `${year}-12-31`;
-  if (mondayIso < yearStart) return 1;
-  const thu = addDays(mondayIso, 3);
-  if (thu > yearEnd) return 4;
-  return yearQuarter(thu);
+  if (weekStartIso < yearStart) return 1;
+  // Wednesday is the midpoint (4th day) of a Sunday-to-Saturday week.
+  const mid = addDays(weekStartIso, 3);
+  if (mid > yearEnd) return 4;
+  return yearQuarter(mid);
 }
 
 export function yearRows(days: Record<string, WorkoutDay>, year: number): WeekRow[] {
   const yearEnd = `${year}-12-31`;
   const rows: WeekRow[] = [];
-  let monday = mondayOf(`${year}-01-01`);
+  let weekStart = sundayOf(`${year}-01-01`);
   let week = 1;
-  while (monday <= yearEnd) {
+  while (weekStart <= yearEnd) {
     rows.push({
       week,
-      monday,
-      ...weekSummary(days, monday),
-      goal: weekCardioGoal(monday),
+      weekStart,
+      ...weekSummary(days, weekStart),
+      goal: weekCardioGoal(weekStart),
     });
-    monday = addDays(monday, 7);
+    weekStart = addDays(weekStart, 7);
     week += 1;
   }
   return rows;
 }
 
 export function quarterRows(days: Record<string, WorkoutDay>, year: number, quarter: QuarterId): WeekRow[] {
-  return yearRows(days, year).filter(r => quarterOfWeek(r.monday, year) === quarter);
+  return yearRows(days, year).filter(r => quarterOfWeek(r.weekStart, year) === quarter);
 }
 
 export function yearMonthRows(days: Record<string, WorkoutDay>, year: number): MonthRow[] {
@@ -332,10 +335,10 @@ export function yearMonthRows(days: Record<string, WorkoutDay>, year: number): M
   return rows;
 }
 
-/** The Progress tab that holds this date's week. Tabs use whole weeks, so Dec 28, 2026 is already in Q1. */
+/** The Progress tab that holds this date's week. Tabs use whole weeks, so Dec 27, 2026 is already in Q1. */
 export function progressPeriodFor(iso: string): '2026' | 'Q1' | 'Q2' | 'Q3' | 'Q4' {
-  const monday = mondayOf(iso);
-  return monday < mondayOf('2027-01-01') ? '2026' : `Q${quarterOfWeek(monday, 2027)}`;
+  const weekStart = sundayOf(iso);
+  return weekStart < sundayOf('2027-01-01') ? '2026' : `Q${quarterOfWeek(weekStart, 2027)}`;
 }
 
 /** Days elapsed since the newest gym session before `beforeIso`, or null if none logged. */
@@ -570,7 +573,7 @@ export function makeCalendar({
 }): string {
   const base = ISO.test(startDate ?? '') ? (startDate as string) : today;
   const is2027 = is2027Plan(base);
-  const anchor = is2027 ? base : mondayOf(base);
+  const anchor = is2027 ? base : sundayOf(base);
   const count = weeks ?? (is2027 ? YEAR_WEEKS : WEEKS);
   const time = TIME.test(reminder?.time ?? '') ? (reminder?.time as string) : DEFAULT_REMINDER.time;
   const days = Array.isArray(reminder?.days) ? reminder.days : DEFAULT_REMINDER.days;

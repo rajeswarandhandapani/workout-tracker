@@ -10,7 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { ToastService } from '../../kit/toast.service';
-import { cardioOf, lastCardio, mondayOf, num, weekCardioGoal } from '../../domain/logic';
+import { cardioOf, lastCardio, num, sundayOf, weekCardioGoal } from '../../domain/logic';
 import type { CardioEntry, CardioType, WorkoutDay } from '../../domain/models';
 import { CARDIO_TYPES, HEART_RATE, type ScheduleSlot, cardioName } from '../../domain/plan';
 import { WorkoutStateService } from '../../services/workout-state.service';
@@ -146,7 +146,7 @@ export class CardioCardComponent {
 
   readonly cardioTypes = CARDIO_TYPES;
   readonly heartRateRange = HEART_RATE;
-  readonly activeCardioGoal = computed(() => weekCardioGoal(mondayOf(this.day().date)));
+  readonly activeCardioGoal = computed(() => weekCardioGoal(sundayOf(this.day().date)));
 
   readonly activityType = signal<CardioType>('walk');
   readonly minutesValue = signal('20');

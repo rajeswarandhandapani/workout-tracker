@@ -115,7 +115,7 @@ const PERIOD_TABS: ReadonlyArray<{ id: ProgressPeriod; label: string }> = [
               [year]="2027"
               [currentMonth]="currentMonthKey()"
             />
-            <p class="text-xs opacity-75 m-0">Months use calendar dates. The totals above and the quarters use full weeks, Dec 28, 2026 – Jan 2, 2028.</p>
+            <p class="text-xs opacity-75 m-0">Months use calendar dates. The totals above and the quarters use full weeks, Dec 27, 2026 – Jan 1, 2028.</p>
 
             <details>
               <summary class="text-xs opacity-75 cursor-pointer">Show as a table</summary>
@@ -199,7 +199,7 @@ const PERIOD_TABS: ReadonlyArray<{ id: ProgressPeriod; label: string }> = [
                   [class.font-bold]="r.week === currentWeek()"
                   [class.opacity-70]="r.week !== currentWeek()"
                 >{{ r.week }}</span>
-                @for (d of weekOf(r.monday); track $index) {
+                @for (d of weekOf(r.weekStart); track $index) {
                   <wt-day-cell [iso]="d" class="w-full" />
                 }
               }
@@ -250,7 +250,7 @@ const PERIOD_TABS: ReadonlyArray<{ id: ProgressPeriod; label: string }> = [
                     @for (r of rows(); track r.week) {
                       <tr>
                         <td>{{ r.week }}</td>
-                        <td>{{ formatShort(r.monday) }}</td>
+                        <td>{{ formatShort(r.weekStart) }}</td>
                         <td class="text-right tabular-nums">{{ r.cardio }}</td>
                         @if (hasSteppedGoals()) {
                           <td class="text-right tabular-nums opacity-75">{{ r.goal ?? cardioGoal }}</td>
@@ -385,18 +385,18 @@ export class ProgressPageComponent {
     return b ? `${b.label} 2027 calendar` : `${this.rows().length}-week calendar`;
   });
 
-  /** Quarters are whole Monday-to-Sunday weeks, so show the dates they really cover. */
+  /** Quarters are whole Sunday-to-Saturday weeks, so show the dates they really cover. */
   readonly weekRange = computed(() => {
     const rows = this.rows();
     if (!rows.length) return '';
-    return `${shortDate(rows[0].monday)} – ${shortDate(addDays(rows[rows.length - 1].monday, 6))}`;
+    return `${shortDate(rows[0].weekStart)} – ${shortDate(addDays(rows[rows.length - 1].weekStart, 6))}`;
   });
 
   readonly currentMonthKey = computed(() => this.state.today().slice(0, 7));
 
   readonly currentWeek = computed(() => {
     const today = this.state.today();
-    return this.rows().find(r => today >= r.monday && today <= addDays(r.monday, 6))?.week ?? 0;
+    return this.rows().find(r => today >= r.weekStart && today <= addDays(r.weekStart, 6))?.week ?? 0;
   });
 
   readonly rows = computed<WeekRow[]>(() => {
@@ -450,7 +450,7 @@ export class ProgressPageComponent {
     const full = this.rows().reduce((sum, r) => sum + (r.goal ?? CARDIO_GOAL), 0);
     return this.is2027Period() ? consistencyGoal(full) : full;
   });
-  readonly headerDates = computed(() => (this.rows().length ? weekDates(this.rows()[0].monday) : []));
+  readonly headerDates = computed(() => (this.rows().length ? weekDates(this.rows()[0].weekStart) : []));
 
   readonly activeExercise = computed<MoveDef>(
     () => this.state.findMove(this.state.selectedExercise()) || EXERCISES[0],
@@ -488,8 +488,8 @@ export class ProgressPageComponent {
     return dayLetter(iso);
   }
 
-  weekOf(monday: string): string[] {
-    return weekDates(monday);
+  weekOf(weekStart: string): string[] {
+    return weekDates(weekStart);
   }
 
   formatShort(iso: string): string {

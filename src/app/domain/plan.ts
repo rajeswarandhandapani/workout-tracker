@@ -1,7 +1,14 @@
 // The 12-week plan, as data. Screens and totals read from here, so changes are made once.
 // Only the training plan lives here: no names, measurements or lab results.
 
-import { addDays, mondayOf } from '../kit/dates';
+import { addDays, weekdayOf } from '../kit/dates';
+
+/** Sunday starting the Sunday–Saturday week that holds `iso`. */
+export const sundayOf = (iso: string): string => addDays(iso, -weekdayOf(iso));
+
+/** `iso` if it is a Sunday, otherwise the upcoming Sunday. */
+export const nextSunday = (iso: string): string =>
+  weekdayOf(iso) === 0 ? iso : addDays(sundayOf(iso), 7);
 import type {
   CardioType,
   CustomKind,
@@ -164,9 +171,9 @@ export const SCHEDULE_2027: ScheduleSlot[] = schedule2027For(CARDIO_GOAL);
 export const CONSISTENCY_TARGET = 0.85;
 export const HOLIDAY_CARDIO_GOAL = 75;
 export const HOLIDAY_WEEKS_2027: ReadonlySet<string> = new Set([
-  '2027-11-22', // Thanksgiving week
-  '2027-12-20', // Christmas week
-  '2027-12-27', // Year-end / New Year week
+  '2027-11-21', // Thanksgiving week
+  '2027-12-19', // Christmas week
+  '2027-12-26', // Year-end / New Year week
 ]);
 
 export const consistencyGoal = (full: number, rate = CONSISTENCY_TARGET): number =>
@@ -207,7 +214,7 @@ export const BLOCKS_2027: readonly YearBlockDef[] = [
     start: '2027-10-01',
     end: '2027-12-31',
     cardioRange: '150 min/wk (75 min holidays)',
-    focus: 'Finish strong; Thanksgiving (Nov 22) and Christmas/New Year (Dec 20, Dec 27) automatically step down to a 75 min holiday floor.',
+    focus: 'Finish strong; Thanksgiving (Nov 21) and Christmas/New Year (Dec 19, Dec 26) automatically step down to a 75 min holiday floor.',
   },
 ];
 
@@ -215,13 +222,13 @@ export const is2027Plan = (iso: string): boolean => iso >= PLAN_2027_START;
 
 export function scheduleForDate(iso: string, weekday: number): ScheduleSlot {
   if (!is2027Plan(iso)) return SCHEDULE[weekday];
-  const monday = mondayOf(iso);
-  return schedule2027For(cardioGoalForWeek(monday, addDays(monday, 6)))[weekday];
+  const weekStart = sundayOf(iso);
+  return schedule2027For(cardioGoalForWeek(weekStart, addDays(weekStart, 6)))[weekday];
 }
 
-export function cardioGoalForWeek(mondayIso: string, weekEndIso: string): number {
+export function cardioGoalForWeek(weekStartIso: string, weekEndIso: string): number {
   if (weekEndIso < PLAN_2027_START) return CARDIO_GOAL;
-  if (HOLIDAY_WEEKS_2027.has(mondayIso)) return HOLIDAY_CARDIO_GOAL;
+  if (HOLIDAY_WEEKS_2027.has(weekStartIso)) return HOLIDAY_CARDIO_GOAL;
   if (weekEndIso <= '2027-01-31') return 100;
   if (weekEndIso <= '2027-02-28') return 125;
   return CARDIO_GOAL;
@@ -247,10 +254,10 @@ export const MISSED_DAY_NOTES: readonly string[] = [
   'Aim for ~85% consistency across the year (about 135 gym visits and 45 weeks on cardio target), not 100% perfection.',
   'Skipped 1 gym day (3–5 days off): change nothing and resume right at your last logged weight and reps.',
   'Skipped 7–10 days: keep the same weight and aim for 10 clean reps. Skipped 14+ days: ease in 10–15% lighter for 1–2 sessions.',
-  'Thanksgiving (Nov 22) and Christmas/New Year (Dec 20, Dec 27) automatically use a 75 min holiday cardio floor so travel weeks still count as on target.',
+  'Thanksgiving (Nov 21) and Christmas/New Year (Dec 19, Dec 26) automatically use a 75 min holiday cardio floor so travel weeks still count as on target.',
 ];
 
-export const SCHEDULE_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
+export const SCHEDULE_ORDER = [0, 1, 2, 3, 4, 5, 6] as const;
 
 export const EXERCISES: FamilyDef[] = [
   {

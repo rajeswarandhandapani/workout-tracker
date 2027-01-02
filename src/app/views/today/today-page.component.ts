@@ -24,12 +24,13 @@ import {
   hasSessionData,
   isGymMode,
   lastPerformance,
-  nextMonday,
+  nextSunday,
   planDone,
   programWeek,
   scheduledModeFor,
   setCountFor,
   setsDone,
+  sundayOf,
   weekCardioGoal,
   weekDates,
   withSplitRoutine,
@@ -53,7 +54,7 @@ import {
   phaseOf,
   workoutModeById,
 } from '../../domain/plan';
-import { dayLetter, longDate, mondayOf } from '../../kit/dates';
+import { dayLetter, longDate } from '../../kit/dates';
 import { WorkoutStateService } from '../../services/workout-state.service';
 import { CardioCardComponent } from './cardio-card.component';
 import { ExerciseModalComponent } from './exercise-modal.component';
@@ -94,7 +95,7 @@ import { SessionTimingCardComponent } from './session-timing-card.component';
               (input)="setupDate.set($any($event.target).value)"
             />
           </label>
-          <p class="text-xs opacity-75 m-0">Weeks run Monday to Sunday. Your logs are saved on this device and synced to your account.</p>
+          <p class="text-xs opacity-75 m-0">Weeks run Sunday to Saturday. Your logs are saved on this device and synced to your account.</p>
           <button type="button" class="btn btn-primary min-h-11" (click)="startPlan()">Start the plan</button>
         </div>
       </section>
@@ -450,7 +451,7 @@ export class TodayPageComponent {
 
   private readonly newNameRef = viewChild<ElementRef<HTMLInputElement>>('newNameInput');
 
-  readonly setupDate = signal(nextMonday(this.state.today()));
+  readonly setupDate = signal(nextSunday(this.state.today()));
   readonly addPanelOpen = signal(false);
   readonly addScope = signal<'always' | 'today'>('always');
   readonly selectedAddId = signal('');
@@ -500,8 +501,8 @@ export class TodayPageComponent {
     if (split === 'lower-body') return 'Lower-body workout';
     return 'Gym workout';
   });
-  readonly weekDays = computed(() => weekDates(mondayOf(this.activeDate())));
-  readonly weekGoal = computed(() => weekCardioGoal(mondayOf(this.activeDate())));
+  readonly weekDays = computed(() => weekDates(sundayOf(this.activeDate())));
+  readonly weekGoal = computed(() => weekCardioGoal(sundayOf(this.activeDate())));
   readonly weekSum = computed(() => this.state.activeWeekSummary());
   /** One set already counts the visit, but the badge waits for the rest of the exercises and the walk. */
   readonly isPlanDone = computed(
@@ -538,7 +539,7 @@ export class TodayPageComponent {
     if (d < startDate) return `The plan starts ${shortDate(startDate)}`;
     const week = programWeek(d, startDate);
     if (week > WEEKS) return `Week ${week}. The 12 weeks are done, so keep the routine going`;
-    if (mondayOf(d) === mondayOf(PLAN_2027_START)) {
+    if (sundayOf(d) === sundayOf(PLAN_2027_START)) {
       return `Week ${week} of ${WEEKS} · 2027 plan starts ${shortDate(PLAN_2027_START)}`;
     }
     return `Week ${week} of ${WEEKS}: ${phaseOf(week)?.name ?? ''}`;

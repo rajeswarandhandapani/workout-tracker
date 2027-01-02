@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MuscleMapComponent } from '../../components/exercise-art.component';
-import { addDays, fromIso, isGymMode, mondayOf, scheduledModeFor, weekCardioGoal, weekdayOf } from '../../domain/logic';
+import { addDays, fromIso, isGymMode, scheduledModeFor, sundayOf, weekCardioGoal, weekdayOf } from '../../domain/logic';
 import {
   ALL_FAMILIES,
   BLOCKS_2027,
@@ -327,7 +327,7 @@ export class PlanPageComponent {
     const today = this.state.today();
     return is2027Plan(today) ? today : PLAN_2027_START;
   });
-  readonly weekGoal = computed(() => weekCardioGoal(mondayOf(this.planDate())));
+  readonly weekGoal = computed(() => weekCardioGoal(sundayOf(this.planDate())));
   readonly scheduleRows = computed(() =>
     SCHEDULE_ORDER.map(d => {
       const plan = scheduleForDate(this.planDate(), d);

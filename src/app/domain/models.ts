@@ -146,7 +146,7 @@ export interface RoutineDef {
 
 export interface WeekRow {
   week: number;
-  monday: string;
+  weekStart: string;
   cardio: number;
   gym: number;
   goal?: number;

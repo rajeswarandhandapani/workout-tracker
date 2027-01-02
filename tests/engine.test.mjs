@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_REMINDER, activeGymSplitFor, addDays, buildSessionSummary, cleanSettings, daysSinceLastGym, effectiveModeFor, effectivePlanFor, exerciseHistory, formatDurationSec, formatElapsedClock, formatRestDelta, formatSessionSummaryText, hasSessionData, isEmptyDay, lastCardio, lastPerformance, makeBackup, makeCalendar, mondayOf, moderateMinutes, nextMonday, parseBackup, planDone, programRows, programTotals, programWeek, quarterOfWeek, quarterRows, readyToIncrease, reminderDue, reminderFor, restSecondsFor, routineIdsForSplit, scheduledModeFor, sessionElapsedMs, setCountFor, setsDone, statusOf, weekCardioGoal, weekSummary, withSplitRoutine, dayExerciseIds, suggestNext, yearMonthRows, yearQuarter, yearRows, yearWeekNumber, programRows2026, weekDates, weekdayOf, hasSetRows, parseSavedTimer, progressPeriodFor } from '../src/app/domain/logic.ts';
+import { DEFAULT_REMINDER, activeGymSplitFor, addDays, buildSessionSummary, cleanSettings, daysSinceLastGym, effectiveModeFor, effectivePlanFor, exerciseHistory, formatDurationSec, formatElapsedClock, formatRestDelta, formatSessionSummaryText, hasSessionData, isEmptyDay, lastCardio, lastPerformance, makeBackup, makeCalendar, moderateMinutes, nextSunday, parseBackup, planDone, programRows, programTotals, programWeek, quarterOfWeek, quarterRows, readyToIncrease, reminderDue, reminderFor, restSecondsFor, routineIdsForSplit, scheduledModeFor, sessionElapsedMs, setCountFor, setsDone, statusOf, sundayOf, weekCardioGoal, weekSummary, withSplitRoutine, dayExerciseIds, suggestNext, yearMonthRows, yearQuarter, yearRows, yearWeekNumber, programRows2026, weekDates, weekdayOf, hasSetRows, parseSavedTimer, progressPeriodFor } from '../src/app/domain/logic.ts';
 import { ALL_FAMILIES, BLOCKS_2027, CARDIO_RAMP_2027, CONSISTENCY_TARGET, DAY_MODES, EXERCISE_REST_OPTIONS, EXTRA_FAMILIES, GYM_SPLITS, HOLIDAY_CARDIO_GOAL, HOLIDAY_WEEKS_2027, MISSED_DAY_NOTES, PLAN_2027_START, PROGRESSION_NOTES, REST_OPTIONS, SCHEDULE_2027, SPLIT_EXERCISES, WORKOUT_MODES, YEAR_WEEKS, blockOfDate, cardioGoalForWeek, consistencyGoal, is2027Plan, lookupMove, customMove, MAX_SETS, EXERCISES, MOVES, ROUTINES, STEP_IDS, TOTAL_SETS, alternatesOf, familyMembers, gifUrl, homeMoveFor, moveById, plannedSetsFor, sameFamily, scheduleForDate, target, videoUrl } from '../src/app/domain/plan.ts';
 import { hasAnimation, hasArt, momentOf, panelSpecs } from '../src/app/domain/art.ts';
 import {
@@ -153,22 +153,24 @@ test('dates survive daylight-saving and month changes', () => {
   assert.equal(addDays('2026-12-31', 1), '2027-01-01');
 });
 
-test('weeks run Monday to Sunday', () => {
-  assert.equal(mondayOf('2026-11-09'), '2026-11-09');
-  assert.equal(mondayOf('2026-11-15'), '2026-11-09');
-  assert.equal(nextMonday('2026-11-08'), '2026-11-09');
-  assert.equal(nextMonday('2026-11-09'), '2026-11-09');
-  assert.equal(nextMonday('2026-11-10'), '2026-11-16');
+test('weeks run Sunday to Saturday', () => {
+  assert.equal(sundayOf('2026-11-08'), '2026-11-08');
+  assert.equal(sundayOf('2026-11-09'), '2026-11-08');
+  assert.equal(sundayOf('2026-11-14'), '2026-11-08');
+  assert.equal(nextSunday('2026-11-08'), '2026-11-08');
+  assert.equal(nextSunday('2026-11-09'), '2026-11-15');
+  assert.equal(nextSunday('2026-11-14'), '2026-11-15');
 });
 
 test('program weeks count from the week of the start date', () => {
   const start = '2026-11-09';
+  assert.equal(programWeek('2026-11-08', start), 1);
   assert.equal(programWeek('2026-11-09', start), 1);
-  assert.equal(programWeek('2026-11-15', start), 1);
-  assert.equal(programWeek('2026-11-16', start), 2);
-  assert.equal(programWeek('2026-11-08', start), 0);
-  assert.equal(programWeek('2027-01-31', start), 12);
-  assert.equal(programWeek('2027-02-01', start), 13);
+  assert.equal(programWeek('2026-11-14', start), 1);
+  assert.equal(programWeek('2026-11-15', start), 2);
+  assert.equal(programWeek('2026-11-07', start), 0);
+  assert.equal(programWeek('2027-01-30', start), 12);
+  assert.equal(programWeek('2027-01-31', start), 13);
   assert.equal(programWeek('2026-11-09', '2026-11-11'), 1);
 });
 
@@ -221,10 +223,10 @@ test('weekly and program totals', () => {
     '2026-11-14': { cardio: [{ type: 'swim', minutes: 50 }] },
     '2026-11-16': { cardio: [{ type: 'walk', minutes: 30 }] },
   };
-  assert.deepEqual(weekSummary(days, '2026-11-09'), { cardio: 150, gym: 1 });
+  assert.deepEqual(weekSummary(days, '2026-11-08'), { cardio: 150, gym: 1 });
   const rows = programRows(days, '2026-11-11');
   assert.equal(rows.length, 12);
-  assert.equal(rows[1].monday, '2026-11-16');
+  assert.equal(rows[1].weekStart, '2026-11-15');
   assert.deepEqual(programTotals(rows), { gym: 1, cardio: 180, goalWeeks: 1 });
   const extended = programRows({ ...days, '2027-02-08': { cardio: [{ type: 'walk', minutes: 45 }] } }, '2026-11-11');
   assert.equal(extended.length, 14);
@@ -815,22 +817,22 @@ test('2027 schedule cutover preserves earlier 2026 logs and activates Dec 23, 20
 });
 
 test('2027 cardio goal ramp, holiday floors, 85% consistency goal, quarterly partition, monthly rows, and return-from-break helper', () => {
-  assert.equal(cardioGoalForWeek('2026-12-14', '2026-12-20'), 150);
-  assert.equal(weekCardioGoal('2026-12-21'), 100); // ends 2026-12-27 (early start week)
-  assert.equal(weekCardioGoal('2026-12-28'), 100); // ends 2027-01-03
-  assert.equal(weekCardioGoal('2027-01-25'), 100); // ends 2027-01-31
-  assert.equal(weekCardioGoal('2027-02-01'), 125); // ends 2027-02-07
-  assert.equal(weekCardioGoal('2027-02-22'), 125); // ends 2027-02-28
-  assert.equal(weekCardioGoal('2027-03-01'), 150); // ends 2027-03-07
+  assert.equal(cardioGoalForWeek('2026-12-13', '2026-12-19'), 150);
+  assert.equal(weekCardioGoal('2026-12-20'), 100); // ends 2026-12-26 (early start week)
+  assert.equal(weekCardioGoal('2026-12-27'), 100); // ends 2027-01-02
+  assert.equal(weekCardioGoal('2027-01-24'), 100); // ends 2027-01-30
+  assert.equal(weekCardioGoal('2027-01-31'), 125); // ends 2027-02-06
+  assert.equal(weekCardioGoal('2027-02-21'), 125); // ends 2027-02-27
+  assert.equal(weekCardioGoal('2027-02-28'), 150); // ends 2027-03-06
 
   // Holiday floor weeks step down to 75 min.
   assert.equal(CONSISTENCY_TARGET, 0.85);
   assert.equal(consistencyGoal(159), 135);
   assert.equal(consistencyGoal(53), 45);
-  for (const mon of HOLIDAY_WEEKS_2027) {
-    assert.equal(weekCardioGoal(mon), HOLIDAY_CARDIO_GOAL);
+  for (const sun of HOLIDAY_WEEKS_2027) {
+    assert.equal(weekCardioGoal(sun), HOLIDAY_CARDIO_GOAL);
   }
-  assert.equal(programTotals([{ week: 48, monday: '2027-11-22', gym: 2, cardio: 80, goal: weekCardioGoal('2027-11-22') }]).goalWeeks, 1);
+  assert.equal(programTotals([{ week: 48, weekStart: '2027-11-21', gym: 2, cardio: 80, goal: weekCardioGoal('2027-11-21') }]).goalWeeks, 1);
 
   assert.equal(blockOfDate('2027-01-15')?.label, 'Q1');
   assert.equal(blockOfDate('2027-04-15')?.label, 'Q2');
@@ -839,7 +841,7 @@ test('2027 cardio goal ramp, holiday floors, 85% consistency goal, quarterly par
   assert.equal(yearQuarter('2027-03-31'), 1);
   assert.equal(yearQuarter('2027-04-01'), 2);
   assert.equal(yearWeekNumber('2027-01-01'), 1);
-  assert.equal(yearWeekNumber('2027-01-04'), 2);
+  assert.equal(yearWeekNumber('2027-01-03'), 2);
 
   const days = {
     '2027-01-02': { gym: gym('chest-press', [set(80, 12)]), cardio: [{ id: 'c1', type: 'walk', minutes: 105, hr: 112, talk: true }] },
@@ -853,12 +855,12 @@ test('2027 cardio goal ramp, holiday floors, 85% consistency goal, quarterly par
   const allWeeks = yearRows(days, 2027);
   const partitioned = [1, 2, 3, 4].flatMap(q => quarterRows(days, 2027, q));
   assert.equal(partitioned.length, allWeeks.length);
-  assert.equal(new Set(partitioned.map(r => r.monday)).size, allWeeks.length);
-  assert.equal(quarterOfWeek('2026-12-28', 2027), 1);
-  assert.equal(quarterOfWeek('2027-12-27', 2027), 4);
+  assert.equal(new Set(partitioned.map(r => r.weekStart)).size, allWeeks.length);
+  assert.equal(quarterOfWeek('2026-12-27', 2027), 1);
+  assert.equal(quarterOfWeek('2027-12-26', 2027), 4);
 
   const q1 = quarterRows(days, 2027, 1);
-  assert.equal(q1[0].monday, '2026-12-28');
+  assert.equal(q1[0].weekStart, '2026-12-27');
   assert.equal(q1[0].cardio, 105);
   assert.equal(q1[0].goal, 100);
   const q1Totals = programTotals(q1);
@@ -882,12 +884,12 @@ test('2027 cardio goal ramp, holiday floors, 85% consistency goal, quarterly par
 
 test('planned cardio minutes add up to every 2027 week goal, and holiday weeks cover their floor', () => {
   for (const row of yearRows({}, 2027)) {
-    const planned = weekDates(row.monday)
+    const planned = weekDates(row.weekStart)
       .map(d => scheduleForDate(d, weekdayOf(d)))
       .filter(s => !s.optional)
       .reduce((n, s) => n + (s.minutes || 0), 0);
-    if (HOLIDAY_WEEKS_2027.has(row.monday)) assert.ok(planned >= row.goal, row.monday);
-    else assert.equal(planned, row.goal, row.monday);
+    if (HOLIDAY_WEEKS_2027.has(row.weekStart)) assert.ok(planned >= row.goal, row.weekStart);
+    else assert.equal(planned, row.goal, row.weekStart);
   }
   assert.equal(effectivePlanFor('2027-02-02', undefined).minutes, 40);
   assert.equal(effectivePlanFor('2027-03-01', undefined).title, 'Upper-body workout + 20 min brisk walk');
@@ -903,8 +905,8 @@ test('planned cardio minutes add up to every 2027 week goal, and holiday weeks c
 test('2026 progress weeks stop where the 2027 weeks begin, so no week counts twice', () => {
   const rows = programRows2026({}, '2026-11-09');
   assert.equal(rows.length, 7);
-  assert.equal(rows.at(-1).monday, '2026-12-21');
-  assert.equal(yearRows({}, 2027)[0].monday, '2026-12-28');
+  assert.equal(rows.at(-1).weekStart, '2026-12-20');
+  assert.equal(yearRows({}, 2027)[0].weekStart, '2026-12-27');
   assert.equal(programRows2026({}, '2027-01-04').length, 0);
 });
 
@@ -938,11 +940,12 @@ test('split-specific warm-ups and cool-downs have unique art, animations, and ba
 });
 
 test('Progress opens on the tab that holds the current week, including weeks that cross a boundary', () => {
-  assert.equal(progressPeriodFor('2026-12-27'), '2026');
-  for (const [iso, tab] of [['2026-12-28', 'Q1'], ['2026-12-31', 'Q1'], ['2027-01-01', 'Q1'], ['2027-03-30', 'Q2'], ['2027-06-30', 'Q3'], ['2027-12-31', 'Q4']]) {
+  assert.equal(progressPeriodFor('2026-12-26'), '2026');
+  // Under Sun–Sat weeks, the midpoint is Wednesday: Mar 31 is Q1 (Apr 4 starts Q2), Jun 30 is Q2 (Jul 4 starts Q3).
+  for (const [iso, tab] of [['2026-12-27', 'Q1'], ['2026-12-31', 'Q1'], ['2027-01-01', 'Q1'], ['2027-03-30', 'Q1'], ['2027-04-04', 'Q2'], ['2027-06-30', 'Q2'], ['2027-07-04', 'Q3'], ['2027-12-31', 'Q4']]) {
     assert.equal(progressPeriodFor(iso), tab, iso);
     const rows = quarterRows({}, 2027, Number(tab[1]));
-    assert.ok(rows.some(r => r.monday === mondayOf(iso)), `${tab} shows the week of ${iso}`);
+    assert.ok(rows.some(r => r.weekStart === sundayOf(iso)), `${tab} shows the week of ${iso}`);
   }
 });
 

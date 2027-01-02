@@ -168,9 +168,9 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   assert.equal(await page.locator('nav').count(), 0, 'nav hidden before sign in');
   await signIn(page);
 
-  // First run asks for a start date and offers next Monday.
+  // First run asks for a start date and offers next Sunday.
   await page.getByRole('heading', { name: 'Start your 12 weeks' }).waitFor();
-  assert.equal(await page.locator('input[type=date]').inputValue(), '2026-11-16');
+  assert.equal(await page.locator('input[type=date]').inputValue(), '2026-11-15');
   await page.locator('input[type=date]').fill('2026-11-09');
   await page.getByRole('button', { name: 'Start the plan' }).click();
 

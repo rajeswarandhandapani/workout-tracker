@@ -180,7 +180,7 @@ export class WeeklyBarsChartComponent {
     this.tip.set({
       x: Math.max(2, Math.min(p.x + 12, box.clientWidth - 150)),
       y: Math.max(0, p.y - 44),
-      title: `Week ${row.week}, from ${shortDate(row.monday)}`,
+      title: `Week ${row.week}, from ${shortDate(row.weekStart)}`,
       subtitle: `${row.cardio} of ${rowGoal} min`,
     });
   }

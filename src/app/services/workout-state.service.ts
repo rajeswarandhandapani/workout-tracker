@@ -6,7 +6,7 @@ import {
   hasSetRows,
   isEmptyDay,
   localToday,
-  mondayOf,
+  sundayOf,
   parseBackup,
   routineIdsForSplit,
   weekSummary,
@@ -114,7 +114,7 @@ export class WorkoutStateService {
     routineIdsForSplit(this.settings(), this.activeGymSplit()),
   );
 
-  readonly activeWeekSummary = computed(() => weekSummary(this.days(), mondayOf(this.date())));
+  readonly activeWeekSummary = computed(() => weekSummary(this.days(), sundayOf(this.date())));
 
   routineIdsFor(split: GymSplit): string[] {
     return routineIdsForSplit(this.settings(), split);
