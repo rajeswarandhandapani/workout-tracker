@@ -168,10 +168,29 @@ export class RoutineCardComponent {
   toggleStep(stepId: string, event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;
     const d = this.day();
+    const isToday = d.date === this.state.today();
+    const isPre = this.routineKey().endsWith('-pre');
+    const isPost = this.routineKey().endsWith('-post');
+    const stepIds = this.routine().steps.map(s => s.id);
+    const now = Date.now();
     void this.state.mutateDay(d.date, copy => {
       if (!copy.steps) copy.steps = {};
       if (checked) copy.steps[stepId] = true;
       else delete copy.steps[stepId];
+      if (!isToday) return;
+      if (checked && (isPre || isPost)) {
+        const allChecked = stepIds.every(id => copy.steps?.[id] === true);
+        if (isPre) {
+          const gym = this.state.ensureGym(copy);
+          const session = this.state.ensureSession(gym);
+          if (session.startedAt == null) session.startedAt = now;
+          if (allChecked) session.warmUpDoneAt = now;
+        } else if (isPost && allChecked) {
+          const gym = this.state.ensureGym(copy);
+          const session = this.state.ensureSession(gym);
+          session.coolDownDoneAt = now;
+        }
+      }
     });
   }
 }

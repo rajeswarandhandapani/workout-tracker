@@ -7,10 +7,35 @@ export type GymSplit = 'full-body' | 'upper-body' | 'lower-body';
 export type DayMode = 'cardio' | GymSplit;
 export type SplitRoutines = Partial<Record<Exclude<GymSplit, 'full-body'>, string[]>>;
 
+export type RestAuditStatus = 'completed' | 'skipped' | 'stopped';
+
+export interface RestAuditEntry {
+  id: string;
+  kind: 'set' | 'exercise';
+  from: string;
+  setNumber?: number;
+  startedAt: number;
+  endedAt: number;
+  actualSec: number;
+  targetSec: number;
+  status: RestAuditStatus;
+}
+
+export interface GymSessionTiming {
+  startedAt?: number;
+  endedAt?: number;
+  pausedAt?: number;
+  pausedMs?: number;
+  warmUpDoneAt?: number;
+  coolDownDoneAt?: number;
+  rests?: RestAuditEntry[];
+}
+
 export interface SetEntry {
   weight: number | null;
   value: number | null;
   done: boolean;
+  at?: number;
 }
 
 export interface DayGym {
@@ -20,6 +45,7 @@ export interface DayGym {
   skip?: string[];
   extra?: string[];
   swaps?: Record<string, string>;
+  session?: GymSessionTiming;
 }
 
 export interface CardioEntry {
@@ -28,6 +54,7 @@ export interface CardioEntry {
   minutes: number;
   hr: number | null;
   talk: boolean;
+  at?: number;
 }
 
 export interface WorkoutDay {

@@ -20,12 +20,15 @@ import {
 import type {
   CustomMoveDef,
   DayGym,
+  GymSessionTiming,
   GymSplit,
   MoveDef,
+  RestAuditEntry,
   SplitRoutines,
   WorkoutDay,
   WorkoutSettings,
 } from '../domain/models';
+import { RestTimerService } from './rest-timer.service';
 import { WorkoutStoreService } from './workout-store.service';
 
 export function defaultSettings(): WorkoutSettings {
@@ -71,6 +74,13 @@ function mergeSettings(saved: Partial<WorkoutSettings> | undefined): WorkoutSett
 export class WorkoutStateService {
   private readonly store = inject(WorkoutStoreService);
   private readonly toast = inject(ToastService);
+  private readonly restTimer = inject(RestTimerService);
+
+  constructor() {
+    this.restTimer.setRestRecordedListener((date, entry) => {
+      void this.recordRestAudit(date, entry);
+    });
+  }
 
   readonly today = signal(localToday());
   readonly date = signal(localToday());
@@ -235,5 +245,90 @@ export class WorkoutStateService {
     if (!day.gym) day.gym = { sets: {} };
     if (!day.gym.sets) day.gym.sets = {};
     return day.gym;
+  }
+
+  ensureSession(gym: DayGym): GymSessionTiming {
+    if (!gym.session) gym.session = {};
+    return gym.session;
+  }
+
+  async recordRestAudit(dateIso: string, entry: RestAuditEntry): Promise<void> {
+    await this.mutateDay(dateIso, copy => {
+      const gym = this.ensureGym(copy);
+      const session = this.ensureSession(gym);
+      const rests = session.rests ? [...session.rests] : [];
+      if (rests.some(r => r.id === entry.id)) return;
+      rests.push(entry);
+      session.rests = rests.slice(-200);
+    });
+  }
+
+  async startSession(dateIso: string, at = Date.now()): Promise<void> {
+    await this.mutateDay(dateIso, copy => {
+      const gym = this.ensureGym(copy);
+      const session = this.ensureSession(gym);
+      if (session.startedAt == null) session.startedAt = at;
+      delete session.endedAt;
+      delete session.pausedAt;
+    });
+  }
+
+  async pauseSession(dateIso: string, at = Date.now()): Promise<void> {
+    await this.mutateDay(dateIso, copy => {
+      const gym = this.ensureGym(copy);
+      const session = this.ensureSession(gym);
+      if (session.startedAt != null && session.endedAt == null && session.pausedAt == null) {
+        session.pausedAt = at;
+      }
+    });
+  }
+
+  async resumeSession(dateIso: string, at = Date.now()): Promise<void> {
+    await this.mutateDay(dateIso, copy => {
+      const gym = this.ensureGym(copy);
+      const session = this.ensureSession(gym);
+      if (session.pausedAt != null) {
+        const added = Math.max(0, at - session.pausedAt);
+        session.pausedMs = (session.pausedMs || 0) + added;
+        delete session.pausedAt;
+      }
+      delete session.endedAt;
+    });
+  }
+
+  async finishSession(dateIso: string, at = Date.now()): Promise<void> {
+    this.restTimer.stop('skipped');
+    await this.mutateDay(dateIso, copy => {
+      const gym = this.ensureGym(copy);
+      const session = this.ensureSession(gym);
+      if (session.startedAt == null) session.startedAt = at;
+      if (session.pausedAt != null) {
+        session.pausedMs = (session.pausedMs || 0) + Math.max(0, at - session.pausedAt);
+        delete session.pausedAt;
+      }
+      session.endedAt = at;
+    });
+  }
+
+  async reopenSession(dateIso: string, at = Date.now()): Promise<void> {
+    await this.mutateDay(dateIso, copy => {
+      const gym = this.ensureGym(copy);
+      const session = this.ensureSession(gym);
+      if (session.endedAt != null) {
+        const gap = Math.max(0, at - session.endedAt);
+        session.pausedMs = (session.pausedMs || 0) + gap;
+        delete session.endedAt;
+      }
+      delete session.pausedAt;
+    });
+  }
+
+  async resetSession(dateIso: string): Promise<void> {
+    this.restTimer.stop('silent');
+    await this.mutateDay(dateIso, copy => {
+      if (copy.gym?.session) {
+        delete copy.gym.session;
+      }
+    });
   }
 }

@@ -21,6 +21,7 @@ import {
   daysSinceLastGym,
   effectiveModeFor,
   effectivePlanFor,
+  hasSessionData,
   isGymMode,
   lastPerformance,
   nextMonday,
@@ -58,6 +59,7 @@ import { CardioCardComponent } from './cardio-card.component';
 import { ExerciseModalComponent } from './exercise-modal.component';
 import { ExerciseTileComponent } from './exercise-tile.component';
 import { RoutineCardComponent } from './routine-card.component';
+import { SessionTimingCardComponent } from './session-timing-card.component';
 
 @Component({
   selector: 'wt-today-page',
@@ -70,6 +72,7 @@ import { RoutineCardComponent } from './routine-card.component';
     ExerciseTileComponent,
     ExerciseModalComponent,
     CardioCardComponent,
+    SessionTimingCardComponent,
   ],
   template: `
     @if (!state.settings().startDate) {
@@ -250,6 +253,10 @@ import { RoutineCardComponent } from './routine-card.component';
             <wt-routine-card [day]="day()" [routineKey]="pk" />
           }
         </section>
+
+        @if (showGym() || hasSession()) {
+          <wt-session-timing-card [day]="day()" />
+        }
 
         <ng-template #exerciseList>
           @if (plan().kind !== 'gym') {
@@ -538,6 +545,7 @@ export class TodayPageComponent {
   });
 
   readonly gymDoneSets = computed(() => setsDone(this.day()));
+  readonly hasSession = computed(() => hasSessionData(this.day()));
   readonly cardioList = computed(() => cardioOf(this.day()));
 
   readonly showGym = computed(() => {

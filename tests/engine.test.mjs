@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_REMINDER, activeGymSplitFor, addDays, cleanSettings, daysSinceLastGym, effectiveModeFor, effectivePlanFor, exerciseHistory, isEmptyDay, lastCardio, lastPerformance, makeBackup, makeCalendar, mondayOf, moderateMinutes, nextMonday, parseBackup, planDone, programRows, programTotals, programWeek, quarterOfWeek, quarterRows, readyToIncrease, reminderDue, reminderFor, restSecondsFor, routineIdsForSplit, scheduledModeFor, setCountFor, setsDone, statusOf, weekCardioGoal, weekSummary, withSplitRoutine, dayExerciseIds, suggestNext, yearMonthRows, yearQuarter, yearRows, yearWeekNumber, programRows2026, weekDates, weekdayOf, hasSetRows, parseSavedTimer, progressPeriodFor } from '../src/app/domain/logic.ts';
+import { DEFAULT_REMINDER, activeGymSplitFor, addDays, buildSessionSummary, cleanSettings, daysSinceLastGym, effectiveModeFor, effectivePlanFor, exerciseHistory, formatDurationSec, formatElapsedClock, formatRestDelta, formatSessionSummaryText, hasSessionData, isEmptyDay, lastCardio, lastPerformance, makeBackup, makeCalendar, mondayOf, moderateMinutes, nextMonday, parseBackup, planDone, programRows, programTotals, programWeek, quarterOfWeek, quarterRows, readyToIncrease, reminderDue, reminderFor, restSecondsFor, routineIdsForSplit, scheduledModeFor, sessionElapsedMs, setCountFor, setsDone, statusOf, weekCardioGoal, weekSummary, withSplitRoutine, dayExerciseIds, suggestNext, yearMonthRows, yearQuarter, yearRows, yearWeekNumber, programRows2026, weekDates, weekdayOf, hasSetRows, parseSavedTimer, progressPeriodFor } from '../src/app/domain/logic.ts';
 import { ALL_FAMILIES, BLOCKS_2027, CARDIO_RAMP_2027, CONSISTENCY_TARGET, DAY_MODES, EXERCISE_REST_OPTIONS, EXTRA_FAMILIES, GYM_SPLITS, HOLIDAY_CARDIO_GOAL, HOLIDAY_WEEKS_2027, MISSED_DAY_NOTES, PLAN_2027_START, PROGRESSION_NOTES, REST_OPTIONS, SCHEDULE_2027, SPLIT_EXERCISES, WORKOUT_MODES, YEAR_WEEKS, blockOfDate, cardioGoalForWeek, consistencyGoal, is2027Plan, lookupMove, customMove, MAX_SETS, EXERCISES, MOVES, ROUTINES, STEP_IDS, TOTAL_SETS, alternatesOf, familyMembers, gifUrl, homeMoveFor, moveById, plannedSetsFor, sameFamily, scheduleForDate, target, videoUrl } from '../src/app/domain/plan.ts';
 import { hasAnimation, hasArt, momentOf, panelSpecs } from '../src/app/domain/art.ts';
 import {
@@ -1016,4 +1016,157 @@ test('rest options validate, round-trip through backups and sync, and resolve pe
   assert.equal(restSecondsFor({ rest: 120, exerciseRest: 180 }, true), 180);
   assert.equal(restSecondsFor({ rest: 120, exerciseRest: 0 }, false), 120);
   assert.equal(restSecondsFor({ rest: 120, exerciseRest: 0 }, true), 0);
+});
+
+test('session timing and rest audit round-trip, sanitize invalid entries, and preserve timer audit metadata', () => {
+  const t0 = 1_794_000_000_000;
+  const day = {
+    date: '2027-01-02',
+    gym: {
+      sets: {
+        'leg-press': [
+          { weight: 100, value: 12, done: true, at: t0 + 120_000 },
+          { weight: 100, value: 12, done: true, at: t0 + 230_000 },
+        ],
+        'chest-press': [
+          { weight: 60, value: 10, done: true, at: t0 + 350_000 },
+        ],
+      },
+      session: {
+        startedAt: t0,
+        warmUpDoneAt: t0 + 60_000,
+        pausedMs: 30_000,
+        coolDownDoneAt: t0 + 420_000,
+        endedAt: t0 + 450_000,
+        rests: [
+          {
+            id: 'r1',
+            kind: 'set',
+            from: 'Leg press machine',
+            setNumber: 1,
+            startedAt: t0 + 120_000,
+            endedAt: t0 + 225_000,
+            actualSec: 105,
+            targetSec: 90,
+            status: 'completed',
+          },
+          {
+            id: 'r2',
+            kind: 'exercise',
+            from: 'Leg press machine',
+            setNumber: 2,
+            startedAt: t0 + 230_000,
+            endedAt: t0 + 310_000,
+            actualSec: 80,
+            targetSec: 120,
+            status: 'skipped',
+          },
+        ],
+      },
+    },
+    cardio: [{ id: 'c1', type: 'walk', minutes: 10, hr: 112, talk: true, at: t0 + 390_000 }],
+  };
+
+  assert.equal(hasSessionData({ date: '2027-01-02', gym: { sets: {}, session: { startedAt: t0 } } }), true);
+  assert.equal(isEmptyDay({ date: '2027-01-02', gym: { sets: {}, session: { startedAt: t0 } } }), false);
+  assert.equal(hasSessionData({ date: '2027-01-02', gym: { sets: {} } }), false);
+
+  const parsed = parseBackup(makeBackup([day], { startDate: '2027-01-01', rest: 90 }, '2027-01-02T00:00:00Z'));
+  assert.deepEqual(parsed.days[0], day);
+
+  // Bad rest audit items are stripped while valid fields stay intact.
+  const badParsed = parseBackup(JSON.stringify({
+    app: 'workout-tracker',
+    days: [{
+      date: '2027-01-02',
+      gym: {
+        sets: {},
+        session: {
+          startedAt: t0,
+          pausedMs: -50,
+          rests: [
+            { id: 'bad1', kind: 'bogus', from: 'x', startedAt: t0, endedAt: t0 + 1000, actualSec: 1, targetSec: 60, status: 'completed' },
+            { id: 'bad2', kind: 'set', from: 'x', startedAt: t0, endedAt: t0 + 1000, actualSec: 1, targetSec: 60, status: 'unknown' },
+          ],
+        },
+      },
+    }],
+  }));
+  assert.deepEqual(badParsed.days[0].gym.session, { startedAt: t0 });
+
+  // Saved timer keeps valid audit metadata across reload.
+  const timer = {
+    end: t0 + 90_000,
+    total: 90_000,
+    label: 'Rest · Leg press machine',
+    beep: true,
+    audit: {
+      id: 'r-save',
+      date: '2027-01-02',
+      kind: 'set',
+      from: 'Leg press machine',
+      setNumber: 1,
+      startedAt: t0,
+      targetSec: 90,
+    },
+  };
+  assert.deepEqual(parseSavedTimer(JSON.stringify(timer), t0 + 10_000), timer);
+});
+
+test('buildSessionSummary computes elapsed time, avg rests, wall-clock fallback gaps, and formatted summary text', () => {
+  const t0 = 1_794_000_000_000;
+  const day = {
+    date: '2027-01-02',
+    gym: {
+      sets: {
+        'leg-press': [
+          { weight: 100, value: 12, done: true, at: t0 + 60_000 },
+          { weight: 100, value: 12, done: true, at: t0 + 165_000 },
+        ],
+        'chest-press': [
+          { weight: 60, value: 10, done: true, at: t0 + 285_000 }, // no rest audit -> 120s wall-clock transition
+        ],
+      },
+      session: {
+        startedAt: t0,
+        pausedMs: 20_000,
+        endedAt: t0 + 320_000,
+        rests: [
+          {
+            id: 'r1',
+            kind: 'set',
+            from: 'Leg press machine',
+            setNumber: 1,
+            startedAt: t0 + 60_000,
+            endedAt: t0 + 165_000,
+            actualSec: 105,
+            targetSec: 90,
+            status: 'completed',
+          },
+        ],
+      },
+    },
+  };
+
+  const summary = buildSessionSummary(day, id => (id === 'leg-press' ? 'Leg press machine' : id === 'chest-press' ? 'Chest press machine' : id));
+  assert.equal(summary.isEnded, true);
+  assert.equal(summary.avgSetRestSec, 105);
+  assert.equal(summary.avgExerciseRestSec, 120);
+  assert.equal(summary.skippedCount, 0);
+  assert.equal(sessionElapsedMs(summary, t0 + 999_000, true), 300_000);
+  assert.equal(formatDurationSec(105), '1m 45s');
+  assert.equal(formatDurationSec(45), '45s');
+  assert.equal(formatDurationSec(3720), '1h 02m');
+  assert.equal(formatElapsedClock(305_000), '5:05');
+  assert.equal(formatRestDelta(105, 90), '+15s');
+  assert.equal(formatRestDelta(75, 90), '-15s');
+  assert.equal(formatRestDelta(90, 90), 'on target');
+
+  const text = formatSessionSummaryText(summary, '2027-01-02', 300_000);
+  assert.match(text, /Session timing \(2027-01-02\)/);
+  assert.match(text, /Duration: 5m/);
+  assert.match(text, /Avg set rest: 1m 45s/);
+  assert.match(text, /Avg transition: 2m/);
+  assert.match(text, /Transition · Next exercise/);
+  assert.match(text, /Session finished/);
 });

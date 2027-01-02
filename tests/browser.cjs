@@ -1247,6 +1247,63 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await closeExercise(rp);
   await restCtx.close();
 
+  // Session timing: auto-start, live clock, actual-vs-target rest audit, pause/resume/finish, timeline, and 44px/overflow checks.
+  const sessionCtx = await browser.newContext({ viewport: { width: 320, height: 640 }, reducedMotion: 'reduce' });
+  await setupMockCloudSync(sessionCtx);
+  const sp = await sessionCtx.newPage();
+  sp.setDefaultTimeout(5000);
+  sp.on('pageerror', e => errors.push(e.message));
+  await sp.clock.install({ time: new Date('2026-11-09T09:00:00') });
+  await sp.goto(URL);
+  await signIn(sp, 'alexsess', 'test-pass');
+  await sp.locator('input[type=date]').fill('2026-11-09');
+  await sp.getByRole('button', { name: 'Start the plan' }).click();
+  await sp.getByRole('heading', { name: 'Today, Nov 9' }).waitFor();
+
+  await testId(sp, 'session-timing-card').waitFor();
+  await waitText(testId(sp, 'session-status'), 'Not started · 0:00');
+  await noOverflow(sp, 'Session timing at 320px');
+
+  await openExercise(sp, 'leg-press');
+  await weight(sp, 'leg-press', 0).fill('80');
+  await tick(sp, 'leg-press', 0).click();
+  await sp.locator('#rest').waitFor();
+  await sp.getByRole('button', { name: '15 seconds more' }).click();
+  await sp.clock.fastForward(106000);
+  await sp.locator('#rest').waitFor({ state: 'hidden' });
+
+  await tick(sp, 'leg-press', 1).click();
+  await sp.locator('#rest').waitFor();
+  await sp.clock.fastForward(30000);
+  await sp.getByRole('button', { name: 'Skip' }).click();
+  await sp.locator('#rest').waitFor({ state: 'hidden' });
+  await closeExercise(sp);
+
+  await testId(sp, 'session-timing-card').waitFor();
+  await waitText(testId(sp, 'avg-set-rest'), 'Avg set rest: 1m 46s');
+  await waitText(testId(sp, 'avg-ex-rest'), 'Avg transition: 30s');
+  await waitText(testId(sp, 'skipped-rest-count'), 'Skipped: 1');
+
+  await testId(sp, 'session-pause').click();
+  await sp.locator('[data-testid="session-resume"]').waitFor();
+  await testId(sp, 'session-resume').click();
+  await testId(sp, 'session-finish').click();
+  await sp.locator('[data-testid="session-reopen"]').waitFor();
+
+  await testId(sp, 'session-timing-toggle').click();
+  await testId(sp, 'session-timeline').waitFor();
+  const timelineText = await testId(sp, 'session-timeline').textContent();
+  assert.ok(timelineText.includes('Session started'));
+  assert.ok(timelineText.includes('Leg press machine · Set 1'));
+  assert.ok(timelineText.includes('completed, +16s'));
+  assert.ok(timelineText.includes('skipped, -60s'));
+  assert.ok(timelineText.includes('Session finished'));
+  const smallSess = await sp.locator('[data-testid="session-timing-card"] button:visible').evaluateAll(els =>
+    els.filter(e => e.getBoundingClientRect().height < 43.5).map(e => e.textContent.trim()));
+  assert.deepEqual(smallSess, [], 'session timing buttons are at least 44px tall');
+  await noOverflow(sp, 'Session timeline at 320px');
+  await sessionCtx.close();
+
   assert.deepEqual(errors, [], 'page errors');
   assert.deepEqual(external, [], 'requests to other sites');
   await browser.close();

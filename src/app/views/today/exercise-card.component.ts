@@ -564,12 +564,13 @@ export class ExerciseCardComponent {
     );
   }
 
-  private toSetEntry(row: DraftRow): SetEntry {
+  private toSetEntry(row: DraftRow, existingAt?: number): SetEntry {
     const ex = this.activeMove();
     return {
       weight: ex.weighted ? num(row.weightStr) : null,
       value: num(row.valueStr),
       done: row.done,
+      ...(row.done && existingAt != null ? { at: existingAt } : {}),
     };
   }
 
@@ -586,7 +587,8 @@ export class ExerciseCardComponent {
 
   async commitDrafts(): Promise<void> {
     const ex = this.activeMove();
-    const entries = this.drafts().map(r => this.toSetEntry(r));
+    const prior = this.day().gym?.sets?.[ex.id] || [];
+    const entries = this.drafts().map((r, j) => this.toSetEntry(r, prior[j]?.at));
     await this.state.mutateDay(this.day().date, copy => {
       const gym = this.state.ensureGym(copy);
       gym.sets[ex.id] = entries;
@@ -616,18 +618,33 @@ export class ExerciseCardComponent {
     }
 
     const nextDone = !cur.done;
+    const now = Date.now();
+    const isToday = this.day().date === this.state.today();
     const updatedRows = rows.map((r, j) => (j === index ? { ...r, done: nextDone } : r));
     this.drafts.set(updatedRows);
 
-    const entries = updatedRows.map(r => this.toSetEntry(r));
+    const priorEntries = this.day().gym?.sets?.[ex.id] || [];
+    const entries = updatedRows.map((r, j) => {
+      const base = this.toSetEntry(r);
+      if (j === index) {
+        if (nextDone && isToday) base.at = now;
+      } else if (r.done && priorEntries[j]?.at != null) {
+        base.at = priorEntries[j].at;
+      }
+      return base;
+    });
     const saved = await this.state.mutateDay(this.day().date, copy => {
       const gym = this.state.ensureGym(copy);
       gym.sets[ex.id] = entries;
+      if (nextDone && isToday) {
+        const session = this.state.ensureSession(gym);
+        if (session.startedAt == null) session.startedAt = now;
+      }
     });
 
     if (!nextDone) return;
     if (setsDone(saved) === this.dayTotalSets(saved)) {
-      this.timer.stop();
+      this.timer.stop('skipped');
       this.toast.show('All sets done. Finish with your cool-down and stretches.');
     } else {
       const exerciseDone = updatedRows.length > 0 && updatedRows.every(r => r.done);
@@ -636,9 +653,19 @@ export class ExerciseCardComponent {
         this.timer.start(restSec, {
           beep: this.state.settings().beep,
           label: exerciseDone ? 'Rest · Next exercise' : `Rest · ${ex.name}`,
+          ...(isToday
+            ? {
+                audit: {
+                  date: saved.date,
+                  kind: exerciseDone ? 'exercise' : 'set',
+                  from: ex.name,
+                  setNumber: index + 1,
+                },
+              }
+            : {}),
         });
       } else {
-        this.timer.stop();
+        this.timer.stop('skipped');
       }
     }
   }
@@ -671,7 +698,8 @@ export class ExerciseCardComponent {
     const lastRow = curRows[cnt - 1] ?? { weightStr: '', valueStr: String(ex.low), done: false };
     const nextRows = [...curRows, { ...lastRow, done: false }];
     this.drafts.set(nextRows);
-    const entries = nextRows.map(r => this.toSetEntry(r));
+    const prior = this.day().gym?.sets?.[ex.id] || [];
+    const entries = nextRows.map((r, j) => this.toSetEntry(r, prior[j]?.at));
     void this.state.mutateDay(this.day().date, copy => {
       const gym = this.state.ensureGym(copy);
       gym.sets[ex.id] = entries;
@@ -691,7 +719,8 @@ export class ExerciseCardComponent {
     }
     const nextRows = curRows.slice(0, cnt - 1);
     this.drafts.set(nextRows);
-    const entries = nextRows.map(r => this.toSetEntry(r));
+    const prior = this.day().gym?.sets?.[ex.id] || [];
+    const entries = nextRows.map((r, j) => this.toSetEntry(r, prior[j]?.at));
     void this.state.mutateDay(this.day().date, copy => {
       const gym = this.state.ensureGym(copy);
       gym.sets[ex.id] = entries;

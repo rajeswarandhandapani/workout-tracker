@@ -235,12 +235,14 @@ export class CardioCardComponent {
       return;
     }
     const d = this.day();
+    const isToday = d.date === this.state.today();
     const newEntry: CardioEntry = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       type: this.activityType(),
       minutes: mins,
       hr: beats,
       talk: this.talkPassed(),
+      ...(isToday ? { at: Date.now() } : {}),
     };
     void this.state.mutateDay(d.date, copy => {
       copy.cardio = [...cardioOf(copy), newEntry];

@@ -44,7 +44,7 @@ export class WorkoutSyncService {
       exportChunks: chunkIds => this.exportChunks(chunkIds),
       mergeChunks: chunks => this.mergeChunks(chunks),
       clearLocalData: async () => {
-        this.restTimer.stop();
+        this.restTimer.stop('silent');
         this.themeSvc.setTheme('system', { silent: true });
         await this.state.clearLocalOnSignOut();
       },

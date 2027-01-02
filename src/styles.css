@@ -873,6 +873,27 @@ body:has(.exercise-modal) .rest-bar {
   transition: width .25s linear;
 }
 
+.session-status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex: none;
+  background: color-mix(in oklab, var(--color-base-content) 25%, transparent);
+}
+
+.session-status-dot.is-live {
+  background: var(--color-success);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-success) 25%, transparent);
+}
+
+.session-status-dot.is-paused {
+  background: var(--color-warning);
+}
+
+.session-status-dot.is-ended {
+  background: var(--color-primary);
+}
+
 /* Effort toggle & day chip */
 .effort-btn[aria-pressed=true],
 .day-chip[aria-pressed=true],

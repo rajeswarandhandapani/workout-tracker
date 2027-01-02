@@ -22,6 +22,7 @@ import type {
   DayStatus,
   EffortId,
   ExerciseHistoryPoint,
+  GymSessionTiming,
   GymSplit,
   LastPerformance,
   MonthRow,
@@ -29,6 +30,8 @@ import type {
   NextSuggestion,
   QuarterId,
   ReminderSettings,
+  RestAuditEntry,
+  RestAuditStatus,
   SetEntry,
   SplitRoutines,
   WeekRow,
@@ -51,6 +54,7 @@ import {
   YEAR_WEEKS,
   type ScheduleSlot,
   cardioGoalForWeek,
+  cardioName,
   is2027Plan,
   lookupMove,
   plannedSetsFor,
@@ -183,9 +187,18 @@ export function dayExerciseIds(day: Partial<WorkoutDay> | undefined, routine: st
 export const hasSetRows = (day: Partial<WorkoutDay> | undefined): boolean =>
   Object.values(day?.gym?.sets || {}).some(list => list.length > 0);
 
+/** True when a day has recorded session timing data (start, end, or rest entries). */
+export const hasSessionData = (day: Partial<WorkoutDay> | undefined): boolean => {
+  const s = day?.gym?.session;
+  return Boolean(
+    s && (s.startedAt != null || s.endedAt != null || s.warmUpDoneAt != null || s.coolDownDoneAt != null || (s.rests?.length ?? 0) > 0),
+  );
+};
+
 export const isEmptyDay = (day: Partial<WorkoutDay> | undefined): boolean =>
   !day?.mode &&
   !setsDone(day) &&
+  !hasSessionData(day) &&
   !Object.keys(day?.gym?.swaps || {}).length &&
   !Object.keys(day?.steps || {}).length &&
   !(day?.gym?.skip || []).length &&
@@ -583,12 +596,77 @@ export function makeCalendar({
   });
 }
 
+const cleanTimestamp = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : undefined;
+
+const REST_AUDIT_STATUSES: ReadonlySet<string> = new Set(['completed', 'skipped', 'stopped']);
+
+function cleanRestAudit(raw: unknown): RestAuditEntry | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const id = typeof r['id'] === 'string' && r['id'].trim() ? r['id'].slice(0, 80) : '';
+  const kind = r['kind'] === 'set' || r['kind'] === 'exercise' ? r['kind'] : null;
+  const from = typeof r['from'] === 'string' && r['from'].trim() ? r['from'].slice(0, 80) : '';
+  const startedAt = cleanTimestamp(r['startedAt']);
+  const endedAt = cleanTimestamp(r['endedAt']);
+  const actualSec = cleanNumber(r['actualSec']);
+  const targetSec = cleanNumber(r['targetSec']);
+  const status = typeof r['status'] === 'string' && REST_AUDIT_STATUSES.has(r['status'])
+    ? (r['status'] as RestAuditStatus)
+    : null;
+  if (!id || !kind || !from || startedAt == null || endedAt == null || actualSec == null || targetSec == null || !status) {
+    return null;
+  }
+  const entry: RestAuditEntry = {
+    id,
+    kind,
+    from,
+    startedAt,
+    endedAt,
+    actualSec: Math.round(actualSec),
+    targetSec: Math.round(targetSec),
+    status,
+  };
+  if (typeof r['setNumber'] === 'number' && Number.isInteger(r['setNumber']) && r['setNumber'] >= 1 && r['setNumber'] <= MAX_SETS) {
+    entry.setNumber = r['setNumber'];
+  }
+  return entry;
+}
+
+function cleanSession(raw: unknown): GymSessionTiming | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  const session: GymSessionTiming = {};
+  const startedAt = cleanTimestamp(r['startedAt']);
+  const endedAt = cleanTimestamp(r['endedAt']);
+  const pausedAt = cleanTimestamp(r['pausedAt']);
+  const pausedMs = cleanNumber(r['pausedMs']);
+  const warmUpDoneAt = cleanTimestamp(r['warmUpDoneAt']);
+  const coolDownDoneAt = cleanTimestamp(r['coolDownDoneAt']);
+  if (startedAt != null) session.startedAt = startedAt;
+  if (endedAt != null) session.endedAt = endedAt;
+  if (pausedAt != null) session.pausedAt = pausedAt;
+  if (pausedMs != null && pausedMs > 0) session.pausedMs = Math.round(pausedMs);
+  if (warmUpDoneAt != null) session.warmUpDoneAt = warmUpDoneAt;
+  if (coolDownDoneAt != null) session.coolDownDoneAt = coolDownDoneAt;
+  if (Array.isArray(r['rests'])) {
+    const rests = r['rests']
+      .map(cleanRestAudit)
+      .filter((x): x is RestAuditEntry => x !== null)
+      .slice(-200);
+    if (rests.length) session.rests = rests;
+  }
+  return Object.keys(session).length ? session : undefined;
+}
+
 function cleanSet(s: unknown): SetEntry {
   const raw = (s && typeof s === 'object' ? s : {}) as Record<string, unknown>;
+  const at = cleanTimestamp(raw['at']);
   return {
     weight: cleanNumber(raw['weight']),
     value: cleanNumber(raw['value']),
     done: raw['done'] === true,
+    ...(at != null ? { at } : {}),
   };
 }
 
@@ -632,6 +710,8 @@ function cleanDay(rawObj: Record<string, unknown>, known: (id: string) => unknow
       ),
     ) as Record<string, string>;
     if (Object.keys(swaps).length) gym.swaps = swaps;
+    const session = cleanSession(g['session']);
+    if (session) gym.session = session;
     day.gym = gym;
   }
 
@@ -651,12 +731,14 @@ function cleanDay(rawObj: Record<string, unknown>, known: (id: string) => unknow
       const ctype = cr['type'];
       const mins = cleanNumber(cr['minutes']);
       if (typeof ctype === 'string' && types.includes(ctype) && mins != null && mins > 0) {
+        const at = cleanTimestamp(cr['at']);
         entries.push({
           id: String(cr['id'] ?? `${day.date}-${ctype}-${mins}`),
           type: ctype as CardioType,
           minutes: mins,
           hr: cleanNumber(cr['hr']),
           talk: cr['talk'] === true,
+          ...(at != null ? { at } : {}),
         });
       }
     }
@@ -752,11 +834,39 @@ export function restSecondsFor(
   return settings.rest;
 }
 
+export interface SavedTimerAudit {
+  id: string;
+  date: string;
+  kind: 'set' | 'exercise';
+  from: string;
+  setNumber?: number;
+  startedAt: number;
+  targetSec: number;
+}
+
 export interface SavedTimer {
   end: number;
   total: number;
   label: string;
   beep: boolean;
+  audit?: SavedTimerAudit;
+}
+
+function cleanSavedTimerAudit(raw: unknown): SavedTimerAudit | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  const id = typeof r['id'] === 'string' && r['id'].trim() ? r['id'] : '';
+  const date = typeof r['date'] === 'string' && ISO.test(r['date']) ? r['date'] : '';
+  const kind = r['kind'] === 'set' || r['kind'] === 'exercise' ? r['kind'] : null;
+  const from = typeof r['from'] === 'string' && r['from'].trim() ? r['from'] : '';
+  const startedAt = cleanTimestamp(r['startedAt']);
+  const targetSec = cleanNumber(r['targetSec']);
+  if (!id || !date || !kind || !from || startedAt == null || targetSec == null) return undefined;
+  const out: SavedTimerAudit = { id, date, kind, from, startedAt, targetSec: Math.round(targetSec) };
+  if (typeof r['setNumber'] === 'number' && Number.isInteger(r['setNumber']) && r['setNumber'] >= 1 && r['setNumber'] <= MAX_SETS) {
+    out.setNumber = r['setNumber'];
+  }
+  return out;
 }
 
 /** Reads a timer saved before a reload. Returns null when it is damaged or already over. */
@@ -767,10 +877,292 @@ export function parseSavedTimer(text: string | null, now: number): SavedTimer | 
     const { end, total } = t as SavedTimer;
     // More time left than the timer ever had means the device clock moved.
     if (end <= now || end - now > total) return null;
-    return { end, total, label: typeof t.label === 'string' ? t.label : 'Rest', beep: t.beep !== false };
+    const audit = cleanSavedTimerAudit(t.audit);
+    return {
+      end,
+      total,
+      label: typeof t.label === 'string' ? t.label : 'Rest',
+      beep: t.beep !== false,
+      ...(audit ? { audit } : {}),
+    };
   } catch {
     return null;
   }
+}
+
+export interface SessionRestStat {
+  kind: 'set' | 'exercise';
+  from: string;
+  setNumber?: number;
+  actualSec: number;
+  targetSec?: number;
+  status: RestAuditStatus | 'measured';
+  at: number;
+}
+
+export interface SessionTimelineItem {
+  at: number;
+  kind: 'start' | 'warmup' | 'set' | 'rest' | 'cardio' | 'cooldown' | 'end';
+  title: string;
+  detail?: string;
+  status?: RestAuditStatus | 'measured';
+}
+
+export interface SessionSummary {
+  hasData: boolean;
+  startedAt: number | null;
+  endedAt: number | null;
+  pausedAt: number | null;
+  pausedMs: number;
+  firstEventAt: number | null;
+  lastEventAt: number | null;
+  isActive: boolean;
+  isPaused: boolean;
+  isEnded: boolean;
+  setRests: SessionRestStat[];
+  exerciseRests: SessionRestStat[];
+  avgSetRestSec: number | null;
+  avgExerciseRestSec: number | null;
+  skippedCount: number;
+  timeline: SessionTimelineItem[];
+}
+
+const CLOCK_FMT = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });
+
+export function formatClockTime(ms: number): string {
+  return CLOCK_FMT.format(new Date(ms));
+}
+
+export function formatDurationSec(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return `${s}s`;
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+  return rem === 0 ? `${m}m` : `${m}m ${String(rem).padStart(2, '0')}s`;
+}
+
+export function formatElapsedClock(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+export function formatRestDelta(actualSec: number, targetSec: number): string {
+  const diff = Math.round(actualSec - targetSec);
+  if (diff === 0) return 'on target';
+  return diff > 0 ? `+${diff}s` : `${diff}s`;
+}
+
+export function sessionElapsedMs(
+  summary: Pick<SessionSummary, 'startedAt' | 'endedAt' | 'pausedAt' | 'pausedMs' | 'firstEventAt' | 'lastEventAt'>,
+  nowMs: number,
+  isLiveDay: boolean,
+): number {
+  const start = summary.startedAt ?? summary.firstEventAt;
+  if (start == null) return 0;
+  const end =
+    summary.endedAt ??
+    (summary.pausedAt != null ? summary.pausedAt : isLiveDay ? nowMs : (summary.lastEventAt ?? start));
+  const raw = end - start - (summary.pausedMs || 0);
+  return Math.max(0, raw);
+}
+
+function avgOf(values: number[]): number | null {
+  if (!values.length) return null;
+  return Math.round(values.reduce((sum, n) => sum + n, 0) / values.length);
+}
+
+/** Builds a chronological timeline and rest-gap summary for a workout day. */
+export function buildSessionSummary(
+  day: Partial<WorkoutDay> | undefined,
+  nameOf: (moveId: string) => string = id => id,
+): SessionSummary {
+  const s = day?.gym?.session;
+  const rests = [...(s?.rests || [])].sort((a, b) => a.startedAt - b.startedAt);
+  const timeline: SessionTimelineItem[] = [];
+  const timestamps: number[] = [];
+
+  const doneSets: Array<{ moveId: string; name: string; setNumber: number; weight: number | null; value: number | null; at: number }> = [];
+  for (const [moveId, list] of Object.entries(day?.gym?.sets || {})) {
+    const name = nameOf(moveId);
+    list.forEach((entry, idx) => {
+      if (entry?.done && entry.at != null) {
+        doneSets.push({ moveId, name, setNumber: idx + 1, weight: entry.weight, value: entry.value, at: entry.at });
+      }
+    });
+  }
+  doneSets.sort((a, b) => a.at - b.at);
+
+  const cardioWithAt = cardioOf(day).filter((c): c is CardioEntry & { at: number } => c.at != null);
+  cardioWithAt.sort((a, b) => a.at - b.at);
+
+  if (s?.startedAt != null) {
+    timestamps.push(s.startedAt);
+    timeline.push({ at: s.startedAt, kind: 'start', title: 'Session started' });
+  }
+  if (s?.warmUpDoneAt != null) {
+    timestamps.push(s.warmUpDoneAt);
+    timeline.push({ at: s.warmUpDoneAt, kind: 'warmup', title: 'Warm-up finished' });
+  }
+
+  for (const ds of doneSets) {
+    timestamps.push(ds.at);
+    const detailParts: string[] = [];
+    if (ds.weight != null) detailParts.push(`${ds.weight} lb`);
+    if (ds.value != null) detailParts.push(`${ds.value}`);
+    timeline.push({
+      at: ds.at,
+      kind: 'set',
+      title: `${ds.name} · Set ${ds.setNumber}`,
+      ...(detailParts.length ? { detail: detailParts.join(' × ') } : {}),
+    });
+  }
+
+  for (const r of rests) {
+    timestamps.push(r.startedAt, r.endedAt);
+  }
+
+  const setRests: SessionRestStat[] = [];
+  const exerciseRests: SessionRestStat[] = [];
+
+  for (const r of rests) {
+    const stat: SessionRestStat = {
+      kind: r.kind,
+      from: r.from,
+      ...(r.setNumber != null ? { setNumber: r.setNumber } : {}),
+      actualSec: r.actualSec,
+      targetSec: r.targetSec,
+      status: r.status,
+      at: r.endedAt,
+    };
+    if (r.kind === 'set') setRests.push(stat);
+    else exerciseRests.push(stat);
+
+    const statusNote = r.status === 'skipped' ? 'skipped' : r.status === 'stopped' ? 'stopped' : 'completed';
+    const delta = formatRestDelta(r.actualSec, r.targetSec);
+    timeline.push({
+      at: r.startedAt,
+      kind: 'rest',
+      title: r.kind === 'exercise' ? 'Rest · Next exercise' : `Rest · ${r.from}`,
+      detail: `${formatDurationSec(r.actualSec)} / target ${formatDurationSec(r.targetSec)} (${statusNote}, ${delta})`,
+      status: r.status,
+    });
+  }
+
+  // Fill in wall-clock gaps from consecutive set timestamps when no rest timer entry exists for that transition.
+  for (let i = 1; i < doneSets.length; i++) {
+    const prev = doneSets[i - 1];
+    const curr = doneSets[i];
+    const gapSec = Math.round((curr.at - prev.at) / 1000);
+    if (gapSec <= 0) continue;
+    const sameMove = prev.moveId === curr.moveId;
+    const kind: 'set' | 'exercise' = sameMove ? 'set' : 'exercise';
+    const hasAudit = rests.some(
+      r => r.startedAt >= prev.at - 2000 && r.startedAt <= curr.at + 2000,
+    );
+    if (!hasAudit) {
+      const stat: SessionRestStat = {
+        kind,
+        from: prev.name,
+        setNumber: prev.setNumber,
+        actualSec: gapSec,
+        status: 'measured',
+        at: curr.at,
+      };
+      if (kind === 'set') setRests.push(stat);
+      else exerciseRests.push(stat);
+      timeline.push({
+        at: prev.at + 1,
+        kind: 'rest',
+        title: kind === 'exercise' ? 'Transition · Next exercise' : `Gap · ${prev.name}`,
+        detail: `${formatDurationSec(gapSec)} elapsed`,
+        status: 'measured',
+      });
+    }
+  }
+
+  for (const c of cardioWithAt) {
+    timestamps.push(c.at);
+    timeline.push({
+      at: c.at,
+      kind: 'cardio',
+      title: cardioName(c.type),
+      detail: `${c.minutes} min${c.hr ? ` · ${c.hr} bpm` : ''}`,
+    });
+  }
+  if (s?.coolDownDoneAt != null) {
+    timestamps.push(s.coolDownDoneAt);
+    timeline.push({ at: s.coolDownDoneAt, kind: 'cooldown', title: 'Cool-down finished' });
+  }
+  if (s?.endedAt != null) {
+    timestamps.push(s.endedAt);
+    timeline.push({ at: s.endedAt, kind: 'end', title: 'Session finished' });
+  }
+
+  const orderRank: Record<SessionTimelineItem['kind'], number> = {
+    start: 0,
+    warmup: 1,
+    set: 2,
+    rest: 3,
+    cardio: 4,
+    cooldown: 5,
+    end: 6,
+  };
+  timeline.sort((a, b) => (a.at !== b.at ? a.at - b.at : orderRank[a.kind] - orderRank[b.kind]));
+
+  const firstEventAt = timestamps.length ? Math.min(...timestamps) : null;
+  const lastEventAt = timestamps.length ? Math.max(...timestamps) : null;
+  const startedAt = s?.startedAt ?? null;
+  const endedAt = s?.endedAt ?? null;
+  const pausedAt = s?.pausedAt ?? null;
+  const pausedMs = s?.pausedMs ?? 0;
+
+  return {
+    hasData: Boolean(hasSessionData(day) || doneSets.length > 0 || cardioWithAt.length > 0),
+    startedAt,
+    endedAt,
+    pausedAt,
+    pausedMs,
+    firstEventAt,
+    lastEventAt,
+    isActive: Boolean(startedAt != null && endedAt == null && pausedAt == null),
+    isPaused: Boolean(startedAt != null && endedAt == null && pausedAt != null),
+    isEnded: endedAt != null,
+    setRests,
+    exerciseRests,
+    avgSetRestSec: avgOf(setRests.map(r => r.actualSec)),
+    avgExerciseRestSec: avgOf(exerciseRests.map(r => r.actualSec)),
+    skippedCount: rests.filter(r => r.status === 'skipped').length,
+    timeline,
+  };
+}
+
+export function formatSessionSummaryText(
+  summary: SessionSummary,
+  dateIso: string,
+  elapsedMs: number,
+): string {
+  const lines: string[] = [`Session timing (${dateIso})`];
+  if (elapsedMs > 0) lines.push(`Duration: ${formatDurationSec(Math.round(elapsedMs / 1000))}`);
+  if (summary.avgSetRestSec != null) lines.push(`Avg set rest: ${formatDurationSec(summary.avgSetRestSec)}`);
+  if (summary.avgExerciseRestSec != null) {
+    lines.push(`Avg transition: ${formatDurationSec(summary.avgExerciseRestSec)}`);
+  }
+  if (summary.skippedCount > 0) lines.push(`Skipped timers: ${summary.skippedCount}`);
+  if (summary.timeline.length) {
+    lines.push('');
+    for (const item of summary.timeline) {
+      lines.push(
+        `${formatClockTime(item.at)} — ${item.title}${item.detail ? ` (${item.detail})` : ''}`,
+      );
+    }
+  }
+  return lines.join('\n');
 }
 
 export const makeBackup = (
