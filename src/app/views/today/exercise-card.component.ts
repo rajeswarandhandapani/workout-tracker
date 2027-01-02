@@ -26,6 +26,7 @@ import {
   num,
   programWeek,
   readyToIncrease,
+  restSecondsFor,
   setCountFor,
   setsDone,
   suggestNext,
@@ -629,10 +630,16 @@ export class ExerciseCardComponent {
       this.timer.stop();
       this.toast.show('All sets done. Finish with your cool-down and stretches.');
     } else {
-      this.timer.start(this.state.settings().rest, {
-        beep: this.state.settings().beep,
-        label: `Rest · ${ex.name}`,
-      });
+      const exerciseDone = updatedRows.length > 0 && updatedRows.every(r => r.done);
+      const restSec = restSecondsFor(this.state.settings(), exerciseDone);
+      if (restSec > 0) {
+        this.timer.start(restSec, {
+          beep: this.state.settings().beep,
+          label: exerciseDone ? 'Rest · Next exercise' : `Rest · ${ex.name}`,
+        });
+      } else {
+        this.timer.stop();
+      }
     }
   }
 

@@ -85,6 +85,7 @@ export function normalizeWorkoutSettings(raw: unknown): WorkoutSettings {
   return {
     startDate: cleaned.startDate ?? null,
     rest: cleaned.rest ?? 90,
+    ...(cleaned.exerciseRest !== undefined ? { exerciseRest: cleaned.exerciseRest } : {}),
     beep: cleaned.beep ?? true,
     step: cleaned.step ?? 5,
     routine: rec && rec['routine'] === null ? null : cleaned.routine ?? null,

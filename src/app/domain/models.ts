@@ -55,6 +55,7 @@ export interface ReminderSettings {
 export interface WorkoutSettings {
   startDate: string | null;
   rest: number;
+  exerciseRest?: number;
   beep: boolean;
   step: number;
   routine: string[] | null;

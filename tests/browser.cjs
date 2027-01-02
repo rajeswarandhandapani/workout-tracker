@@ -346,6 +346,8 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
 
   await tick(page, 'leg-press', 1).click();
   await page.locator('#rest').waitFor();
+  await waitText(page.locator('#rest-label'), 'Rest · Next exercise');
+  await waitText(page.locator('#rest-time'), '1:30');
   await page.getByRole('button', { name: 'Skip' }).click();
   await page.locator('#rest').waitFor({ state: 'hidden' });
   assert.ok(await exercise(page, 'leg-press').evaluate(e => e.classList.contains('complete')));
@@ -1200,6 +1202,50 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await flow.getByRole('heading', { name: 'Today, Dec 24' }).waitFor();
   assert.equal((await flow.locator('.tab-btn[aria-current="page"]').textContent()).trim(), 'Today');
   await flowCtx.close();
+
+  // Expanded rest options (120s sets, 180s between exercises, and Off).
+  const restCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+  await setupMockCloudSync(restCtx);
+  const rp = await restCtx.newPage();
+  rp.setDefaultTimeout(5000);
+  rp.on('pageerror', e => errors.push(e.message));
+  await rp.clock.install({ time: new Date('2026-11-09T09:00:00') });
+  await rp.goto(URL);
+  await signIn(rp, 'alexrest', 'test-pass');
+  await rp.locator('input[type=date]').fill('2026-11-09');
+  await rp.getByRole('button', { name: 'Start the plan' }).click();
+  await rp.getByRole('heading', { name: 'Today, Nov 9' }).waitFor();
+
+  await nav(rp, 'Settings');
+  await rp.getByRole('combobox', { name: 'Rest between sets' }).selectOption('120');
+  await rp.getByRole('combobox', { name: 'Rest between exercises' }).selectOption('180');
+  await nav(rp, 'Today');
+
+  await openExercise(rp, 'leg-press');
+  await weight(rp, 'leg-press', 0).fill('60');
+  await tick(rp, 'leg-press', 0).click();
+  await rp.locator('#rest').waitFor();
+  await waitText(rp.locator('#rest-label'), 'Rest · Leg press machine');
+  await waitText(rp.locator('#rest-time'), '2:00');
+  await tick(rp, 'leg-press', 1).click();
+  await waitText(rp.locator('#rest-label'), 'Rest · Next exercise');
+  await waitText(rp.locator('#rest-time'), '3:00');
+  await closeExercise(rp);
+
+  await nav(rp, 'Settings');
+  await rp.getByRole('combobox', { name: 'Rest between exercises' }).selectOption('0');
+  await nav(rp, 'Today');
+
+  await openExercise(rp, 'chest-press');
+  await weight(rp, 'chest-press', 0).fill('40');
+  await tick(rp, 'chest-press', 0).click();
+  await rp.locator('#rest').waitFor();
+  await waitText(rp.locator('#rest-label'), 'Rest · Chest press machine');
+  await waitText(rp.locator('#rest-time'), '2:00');
+  await tick(rp, 'chest-press', 1).click();
+  await rp.locator('#rest').waitFor({ state: 'hidden' });
+  await closeExercise(rp);
+  await restCtx.close();
 
   assert.deepEqual(errors, [], 'page errors');
   assert.deepEqual(external, [], 'requests to other sites');

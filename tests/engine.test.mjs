@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_REMINDER, activeGymSplitFor, addDays, cleanSettings, daysSinceLastGym, effectiveModeFor, effectivePlanFor, exerciseHistory, isEmptyDay, lastCardio, lastPerformance, makeBackup, makeCalendar, mondayOf, moderateMinutes, nextMonday, parseBackup, planDone, programRows, programTotals, programWeek, quarterOfWeek, quarterRows, readyToIncrease, reminderDue, reminderFor, routineIdsForSplit, scheduledModeFor, setCountFor, setsDone, statusOf, weekCardioGoal, weekSummary, withSplitRoutine, dayExerciseIds, suggestNext, yearMonthRows, yearQuarter, yearRows, yearWeekNumber, programRows2026, weekDates, weekdayOf, hasSetRows, parseSavedTimer, progressPeriodFor } from '../src/app/domain/logic.ts';
-import { ALL_FAMILIES, BLOCKS_2027, CARDIO_RAMP_2027, CONSISTENCY_TARGET, DAY_MODES, EXTRA_FAMILIES, GYM_SPLITS, HOLIDAY_CARDIO_GOAL, HOLIDAY_WEEKS_2027, MISSED_DAY_NOTES, PLAN_2027_START, PROGRESSION_NOTES, SCHEDULE_2027, SPLIT_EXERCISES, WORKOUT_MODES, YEAR_WEEKS, blockOfDate, cardioGoalForWeek, consistencyGoal, is2027Plan, lookupMove, customMove, MAX_SETS, EXERCISES, MOVES, ROUTINES, STEP_IDS, TOTAL_SETS, alternatesOf, familyMembers, gifUrl, homeMoveFor, moveById, plannedSetsFor, sameFamily, scheduleForDate, target, videoUrl } from '../src/app/domain/plan.ts';
+import { DEFAULT_REMINDER, activeGymSplitFor, addDays, cleanSettings, daysSinceLastGym, effectiveModeFor, effectivePlanFor, exerciseHistory, isEmptyDay, lastCardio, lastPerformance, makeBackup, makeCalendar, mondayOf, moderateMinutes, nextMonday, parseBackup, planDone, programRows, programTotals, programWeek, quarterOfWeek, quarterRows, readyToIncrease, reminderDue, reminderFor, restSecondsFor, routineIdsForSplit, scheduledModeFor, setCountFor, setsDone, statusOf, weekCardioGoal, weekSummary, withSplitRoutine, dayExerciseIds, suggestNext, yearMonthRows, yearQuarter, yearRows, yearWeekNumber, programRows2026, weekDates, weekdayOf, hasSetRows, parseSavedTimer, progressPeriodFor } from '../src/app/domain/logic.ts';
+import { ALL_FAMILIES, BLOCKS_2027, CARDIO_RAMP_2027, CONSISTENCY_TARGET, DAY_MODES, EXERCISE_REST_OPTIONS, EXTRA_FAMILIES, GYM_SPLITS, HOLIDAY_CARDIO_GOAL, HOLIDAY_WEEKS_2027, MISSED_DAY_NOTES, PLAN_2027_START, PROGRESSION_NOTES, REST_OPTIONS, SCHEDULE_2027, SPLIT_EXERCISES, WORKOUT_MODES, YEAR_WEEKS, blockOfDate, cardioGoalForWeek, consistencyGoal, is2027Plan, lookupMove, customMove, MAX_SETS, EXERCISES, MOVES, ROUTINES, STEP_IDS, TOTAL_SETS, alternatesOf, familyMembers, gifUrl, homeMoveFor, moveById, plannedSetsFor, sameFamily, scheduleForDate, target, videoUrl } from '../src/app/domain/plan.ts';
 import { hasAnimation, hasArt, momentOf, panelSpecs } from '../src/app/domain/art.ts';
 import {
   SETTINGS_CHUNK_ID,
@@ -962,4 +962,58 @@ test('a saved timer resumes only while it still has time left', () => {
   assert.equal(parseSavedTimer(JSON.stringify(timer), now + 40_000), null, 'already over');
   assert.equal(parseSavedTimer(JSON.stringify(timer), now - 3_600_000), null, 'clock moved back');
   for (const bad of [null, '', '{', '[]', '{"end":"soon","total":1}']) assert.equal(parseSavedTimer(bad, now), null);
+});
+
+test('rest options validate, round-trip through backups and sync, and resolve per-set vs between-exercise rest', () => {
+  assert.deepEqual(REST_OPTIONS, [60, 75, 90, 120, 150, 180]);
+  assert.deepEqual(EXERCISE_REST_OPTIONS, [0, 60, 90, 120, 180]);
+
+  for (const r of REST_OPTIONS) {
+    assert.equal(cleanSettings({ rest: r }).rest, r, `accepts rest=${r}`);
+  }
+  for (const er of EXERCISE_REST_OPTIONS) {
+    assert.equal(cleanSettings({ exerciseRest: er }).exerciseRest, er, `accepts exerciseRest=${er}`);
+  }
+  for (const bad of [45, 240, -1, '90', null]) {
+    assert.equal(cleanSettings({ rest: bad }).rest, undefined, `rejects rest=${String(bad)}`);
+    assert.equal(cleanSettings({ exerciseRest: bad }).exerciseRest, undefined, `rejects exerciseRest=${String(bad)}`);
+  }
+
+  for (const settings of [
+    { startDate: '2027-01-01', rest: 120 },
+    { startDate: '2027-01-01', rest: 120, exerciseRest: 180 },
+    { startDate: '2027-01-01', rest: 120, exerciseRest: 0 },
+  ]) {
+    const parsed = parseBackup(makeBackup([], settings, '2027-01-01T00:00:00Z'));
+    assert.deepEqual(parsed.settings, settings);
+
+    const normalized = normalizeWorkoutSettings(settings);
+    assert.equal(normalized.rest, settings.rest);
+    assert.equal(normalized.exerciseRest, settings.exerciseRest);
+
+    const merged = mergeWorkoutChunks(
+      {
+        days: [],
+        settings: normalizeWorkoutSettings({ startDate: '2027-01-01', rest: 90 }),
+        ledger: { days: {}, deletedDays: {}, settingsUpdatedAt: 10 },
+      },
+      [
+        {
+          chunkId: SETTINGS_CHUNK_ID,
+          updatedAt: 20,
+          deleted: false,
+          data: { v: 1, kind: 'settings', value: normalized, _updatedAt: 20 },
+        },
+      ],
+    );
+    assert.equal(merged.settings.rest, settings.rest);
+    assert.equal(merged.settings.exerciseRest, settings.exerciseRest);
+  }
+
+  assert.equal(restSecondsFor({ rest: 120 }, false), 120);
+  assert.equal(restSecondsFor({ rest: 120 }, true), 120);
+  assert.equal(restSecondsFor({ rest: 120, exerciseRest: 180 }, false), 120);
+  assert.equal(restSecondsFor({ rest: 120, exerciseRest: 180 }, true), 180);
+  assert.equal(restSecondsFor({ rest: 120, exerciseRest: 0 }, false), 120);
+  assert.equal(restSecondsFor({ rest: 120, exerciseRest: 0 }, true), 0);
 });

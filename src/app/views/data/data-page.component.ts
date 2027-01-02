@@ -18,7 +18,9 @@ import {
 } from '../../domain/logic';
 import type { CustomMoveDef } from '../../domain/models';
 import {
+  EXERCISE_REST_OPTIONS,
   PLAN_2027_START,
+  REST_OPTIONS,
   SCHEDULE_ORDER,
   WEIGHT_STEPS,
   YEAR_WEEKS,
@@ -87,9 +89,28 @@ const KIND_SHORT: Record<string, string> = { gym: 'Gym', cardio: 'Cardio', rest:
             [value]="'' + state.settings().rest"
             (change)="onRestChange($event)"
           >
-            <option value="60">60 seconds</option>
-            <option value="75">75 seconds</option>
-            <option value="90">90 seconds</option>
+            @for (sec of restOptions; track sec) {
+              <option [value]="'' + sec" [selected]="sec === state.settings().rest">
+                {{ formatRestOption(sec) }}
+              </option>
+            }
+          </select>
+        </label>
+
+        <label class="flex flex-col gap-1">
+          <span class="text-xs opacity-75">Rest between exercises</span>
+          <select
+            class="select select-bordered w-full min-h-11"
+            aria-label="Rest between exercises"
+            [value]="state.settings().exerciseRest == null ? '' : '' + state.settings().exerciseRest"
+            (change)="onExerciseRestChange($event)"
+          >
+            <option value="" [selected]="state.settings().exerciseRest == null">Same as sets</option>
+            @for (sec of exerciseRestOptions; track sec) {
+              <option [value]="'' + sec" [selected]="sec === state.settings().exerciseRest">
+                {{ formatRestOption(sec) }}
+              </option>
+            }
           </select>
         </label>
 
@@ -248,6 +269,8 @@ export class DataPageComponent {
 
   readonly themes = KIT_THEMES;
   readonly weightSteps = WEIGHT_STEPS;
+  readonly restOptions = REST_OPTIONS;
+  readonly exerciseRestOptions = EXERCISE_REST_OPTIONS;
 
   readonly dayChips = SCHEDULE_ORDER.map(d => {
     const dt = fromIso(addDays('2026-11-09', (d + 6) % 7));
@@ -292,9 +315,26 @@ export class DataPageComponent {
     this.toast.show('Start date changed. Your logs were not touched.');
   }
 
+  formatRestOption(sec: number): string {
+    if (sec === 0) return 'Off (no timer)';
+    if (sec < 120) return `${sec} seconds`;
+    if (sec % 60 === 0) return `${sec / 60} minutes`;
+    return `${Math.floor(sec / 60)} min ${sec % 60} sec`;
+  }
+
   onRestChange(event: Event): void {
     const rest = Number((event.target as HTMLSelectElement).value);
     void this.state.updateSettings(prev => ({ ...prev, rest }));
+  }
+
+  onExerciseRestChange(event: Event): void {
+    const raw = (event.target as HTMLSelectElement).value;
+    void this.state.updateSettings(prev => {
+      const next = { ...prev };
+      if (raw === '') delete next.exerciseRest;
+      else next.exerciseRest = Number(raw);
+      return next;
+    });
   }
 
   onStepChange(event: Event): void {

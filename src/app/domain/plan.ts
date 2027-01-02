@@ -518,6 +518,8 @@ export const EFFORTS: ReadonlyArray<{ id: EffortId; label: string; reps: string;
 ];
 
 export const WEIGHT_STEPS = [2.5, 5, 10, 15] as const;
+export const REST_OPTIONS = [60, 75, 90, 120, 150, 180] as const;
+export const EXERCISE_REST_OPTIONS = [0, 60, 90, 120, 180] as const;
 
 export const TOTAL_SETS = EXERCISES.reduce((n, e) => n + e.sets, 0);
 export const MAX_SETS = 6;
@@ -573,7 +575,7 @@ export const phaseOf = (week: number) => PHASES.find(p => week >= p.from && week
 
 export const GYM_NOTES = [
   'Start with a 5-minute easy warm-up and finish with a brief cool-down.',
-  'Lift with control and rest about 60–90 seconds between sets.',
+  'Lift with control: rest 60–90 seconds on isolation and core moves, 90–120+ seconds on heavier compound lifts, and 1–3 minutes between exercises (longer when the next move works similar muscles).',
   'Use light weights that allow good form and leave about 2–3 good reps in reserve.',
   'Increase weight gradually, and only when all reps feel controlled.',
   'Ask gym staff to show the correct machine setup.',

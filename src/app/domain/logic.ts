@@ -41,7 +41,9 @@ import {
   CUSTOM_KINDS,
   DAY_MODES,
   EFFORTS,
+  EXERCISE_REST_OPTIONS,
   MAX_SETS,
+  REST_OPTIONS,
   SPLIT_EXERCISES,
   STEP_IDS,
   WEEKS,
@@ -710,7 +712,15 @@ export function cleanSettings(raw: unknown): Partial<WorkoutSettings> {
   }
   const sd = typeof r['startDate'] === 'string' ? r['startDate'] : '';
   if (ISO.test(sd)) out.startDate = sd;
-  if (typeof r['rest'] === 'number' && [60, 75, 90].includes(r['rest'])) out.rest = r['rest'];
+  if (typeof r['rest'] === 'number' && (REST_OPTIONS as readonly number[]).includes(r['rest'])) {
+    out.rest = r['rest'];
+  }
+  if (
+    typeof r['exerciseRest'] === 'number' &&
+    (EXERCISE_REST_OPTIONS as readonly number[]).includes(r['exerciseRest'])
+  ) {
+    out.exerciseRest = r['exerciseRest'];
+  }
   if (typeof r['step'] === 'number' && (WEIGHT_STEPS as readonly number[]).includes(r['step'])) {
     out.step = r['step'];
   }
@@ -729,6 +739,17 @@ export function cleanSettings(raw: unknown): Partial<WorkoutSettings> {
     };
   }
   return out;
+}
+
+/** Seconds to rest after ticking a set (0 means do not start a rest timer). */
+export function restSecondsFor(
+  settings: Pick<WorkoutSettings, 'rest' | 'exerciseRest'>,
+  exerciseComplete: boolean,
+): number {
+  if (exerciseComplete && settings.exerciseRest != null) {
+    return settings.exerciseRest;
+  }
+  return settings.rest;
 }
 
 export interface SavedTimer {
